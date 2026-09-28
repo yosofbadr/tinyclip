@@ -31,4 +31,21 @@ printf '%s\0' "noisy.mov|5" "noisy.mov|10" "noisy.mov|25" "silent.mov|10" "fps60
   "untagged hd.mp4|1" "untagged sd.mp4|1" "american sd.mp4|1" "european sd.mp4|1" \
   "pcm audio.mov|2" "opus audio.mp4|2" "alac audio.m4v|2" ${EXTRA:+"real1.mov|10" "real1.mov|25" "real2.mov|20"} \
   | xargs -0 -P 4 -I{} bash -c 'one "$1"' _ {} | tee "$out/results"
+
+# The JSON that scripts and agents read.
+expect() { # what|wanted|got
+  if [ "$2" = "$3" ]; then echo "ok $1"; else echo "FAIL $1: wanted $2, got $3"; fi | tee -a "$out/results"
+}
+field() { plutil -extract "$1" raw -o - "$out/report.json" 2>&1; }
+mkdir "$out/elsewhere"
+"$bin" "$clips/short.mov" "$clips/tiny.mkv" --max 0.2 --json --output "$out/elsewhere" > "$out/report.json" 2> /dev/null
+expect "exit code when one video fails" 1 $?
+expect "json for a converted video" converted "$(field results.0.status)"
+expect "file in the --output folder" "$out/elsewhere/short (0.2 MB).mp4" "$(field results.0.output)"
+expect "json for a video that can't be read" failed "$(field results.1.status)"
+"$bin" "$clips/long.mp4" --max 1 --json --output "$out/elsewhere" > "$out/report.json"
+expect "exit code when it would look too bad" 3 $?
+expect "json when it would look too bad" stopped "$(field results.0.status)"
+"$bin" "$clips/noisy.mov" --max 10 --check --json > "$out/report.json"
+expect "json for --check" planned "$(field results.0.status)"
 ! grep -q '^FAIL' "$out/results"

@@ -44,8 +44,6 @@ func printForecast(_ files: [URL], custom: Destination?) async -> Never {
             resolution: forecast.alreadyFits ? nil : resolutionName(forecast.shortSide),
             verdict: forecast.verdict, goodFor: forecast.goodFor))
     }
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    print(String(decoding: try! encoder.encode(report), as: UTF8.self))
+    printJSON(report)
     exit(sources.isEmpty ? 1 : 0)
 }
