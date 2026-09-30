@@ -16,7 +16,7 @@ A Mac app, a command and a Raycast extension that make videos small enough to se
 - `just check` runs what CI runs. It skips every test that converts a video.
 - `just check-clips` makes test clips and runs those tests too. It needs ffmpeg. Run it after changing `TinyClipCore` or `Sources/tinyclip`.
 
-Set `TINYCLIP_SHOTS` to a folder when running `swift test` to save pictures of every window. `App/screenshots` comes from `window-choosing-preview-dark.png` and `window-finished-dark.png`.
+Set `TINYCLIP_SHOTS` to a folder when running `swift test` to save pictures of every window. `App/screenshots` shows the same windows as `window-choosing-preview-dark.png` and `window-finished-dark.png`, but with a slow pan across NASA's `carina_nebula` photo instead of a test clip.
 
 ## Rules
 
