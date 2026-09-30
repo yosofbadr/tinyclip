@@ -1,73 +1,47 @@
+<img src="App/AppIcon.png" width="96" alt="TinyClip logo">
+
 # TinyClip
 
-A Mac app that makes a video small enough to send.
+Make a video small enough to send. Pick where it's going, and TinyClip gets it under that limit and copies it, ready to paste.
 
-Right-click a video in Finder, choose **Compress with TinyClip**, and pick where it's going. The smaller copy goes straight to the clipboard. Paste it into your message; the TinyClip window closes itself when you leave it.
+![Choosing where a video is going in TinyClip](App/screenshots/choose.png)
 
-![Choosing where a video is going, with a preview of the result](App/screenshots/choose.png)
+## How to use it
 
-It knows the limits of email, Discord, WhatsApp, Messenger, Teams, GitHub and Mastodon, and takes any size you type.
+Right-click a video in Finder and choose **Compress with TinyClip**. It knows the limits of email, Discord, WhatsApp, Messenger, Teams, GitHub and Mastodon, or you can type a size.
+
+- **The [Raycast extension](raycast)** compresses the videos selected in Finder.
+- **Shortcuts** has a Compress Video action.
+- **The `tinyclip` command** does the same from a terminal, with JSON output for scripts. Run `tinyclip --help` to see it all.
 
 ## Install
 
-There is no download yet, so you build it yourself. You need macOS 14 or later and Xcode. The Shortcuts action needs Xcode 27; the rest works without it.
+You need macOS 14 or later and Xcode. There's no download yet, so clone this repo and build it:
 
 ```sh
 scripts/build-app.sh --install
 ```
 
-This builds the app and puts it in `~/Applications`, which adds the right-click item. To remove it, delete `~/Applications/TinyClip.app`.
+This puts TinyClip in `~/Applications`. The Shortcuts action is only included if you build with Xcode 27 or later.
 
-## Other ways to use it
-
-- **Drop a video** on the TinyClip window.
-- **Shortcuts** has a Compress Video action that passes on the new file.
-- **Raycast**: the extension in [`raycast`](raycast) compresses the videos selected in Finder. It isn't in the Raycast Store yet.
-- **Links** open TinyClip with a video: `tinyclip://open?file=/path/to/video.mov` asks where it is going, and `tinyclip://convert?file=/path/to/video.mov&for=discord` starts straight away.
-- **The command line**, below.
-
-## Command line
-
-The command is inside the app. Link it into a folder on your `PATH`, such as `~/.local/bin`:
+For the command, link it into a folder on your `PATH`:
 
 ```sh
 ln -s ~/Applications/TinyClip.app/Contents/Helpers/tinyclip ~/.local/bin/tinyclip
+tinyclip video.mov --for discord
 ```
 
-```sh
-tinyclip video.mov --for discord              # under Discord's limit, beside the original
-tinyclip video.mov --max 25 --output /tmp     # under 25 MB, in another folder
-tinyclip video.mov --forecast                 # how it would look at each destination, as JSON
-tinyclip video.mov --for email --json         # convert, then print the result as JSON
-```
+The Raycast extension isn't in the Store yet. Run `just setup`, then `npm run dev` in `raycast` to load it.
 
-It exits with 0 when done, 1 if a video failed, 2 for wrong usage, and 3 if it stopped because the result would look too bad. `--force` converts anyway. `tinyclip --help` lists every option.
+## Good to know
 
-## Where files go
+- The new file is never over the limit, and the original is never changed.
+- TinyClip warns you first if the result will look bad.
+- The app deletes its copies after a day, or an hour or a week if you change it in Settings. To keep one, click **Keep File** or save it next to the original. The command never deletes anything.
+- It can't open MKV, WebM or AVI files.
 
-- By default the copy is in `~/Library/Application Support/TinyClip/Temporary`. TinyClip deletes copies older than a day when it opens, and hourly while it is open. Settings can change that to an hour or a week. If you never open it again, the last copies stay there.
-- **Keep the smaller file next to the original** saves it there instead and never deletes it. The setting is remembered.
-- **Keep File**, on the finished screen, does the same for one conversion.
-- The command line saves beside the original, or in the `--output` folder, and never deletes the file.
+## Develop
 
-## What it guarantees
+You need Xcode and [just](https://just.systems). Run `just setup` once. `just dev` builds the app and opens it, and `just check` runs every check.
 
-- The file is never over the limit. If an encode misses, it tries again with a lower bitrate, then a smaller picture. After six tries it fails and writes nothing.
-- The original is never changed.
-- Converted files are H.264 in standard colour, so they play nearly everywhere.
-- It asks first when the result will look bad.
-
-## Limits
-
-- It reads what macOS can open. MKV, WebM and AVI are not supported.
-- The quality forecast is based on bits per pixel, not on the content. The thresholds are in `Sources/TinyClipCore/Planner.swift`.
-- Service limits are in `Sources/TinyClipCore/Destination.swift`, with the source and the date each was last checked.
-- A build is signed only for the Mac that made it, and only runs on the same kind of processor.
-
-## Development
-
-`just` lists the commands, and [`AGENTS.md`](AGENTS.md) describes the code and the checks.
-
-## Licence
-
-[MIT](LICENSE). The logos are trademarks of their owners, see [`App/Logos/NOTICE.md`](App/Logos/NOTICE.md).
+[MIT licence](LICENSE). The service logos are [trademarks of their owners](App/Logos/NOTICE.md).
