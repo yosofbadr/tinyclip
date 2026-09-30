@@ -183,6 +183,14 @@ final class ConversionTests {
         }
     }
 
+    /// The preview's file starts two seconds earlier, here a moment before a frame.
+    @Test func previewWorksJustBeforeAFrame() async throws {
+        let file = try clip("noisy.mov")
+        let source = try await TinyClip.inspect(file)
+        let plan = TinyClip.plan(source, limitBytes: 100_000_000)
+        _ = try await TinyClip.preview(file, source: source, plan: plan, at: 5 - 1 / 60_000)
+    }
+
     /// Peak signal-to-noise ratio in decibels. Higher means closer, and both are stretched to the second one's size.
     private func psnr(_ first: CGImage, _ second: CGImage) -> Double {
         let count = second.width * second.height * 4

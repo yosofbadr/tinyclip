@@ -30,7 +30,8 @@ struct Encoder {
             audioTracks.append(track)
         }
 
-        func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 60_000) }
+        // `CMTime(seconds:)` rounds down, which can turn the start of a frame into the end of the one before.
+        func time(_ seconds: Double) -> CMTime { CMTime(value: Int64((seconds * 60_000).rounded()), timescale: 60_000) }
         let start = time(part?.lowerBound ?? 0), end = time(min(part?.upperBound ?? duration, duration))
 
         let reader = try AVAssetReader(asset: asset)
@@ -64,6 +65,9 @@ struct Encoder {
             ],
         ])
         videoInput.expectsMediaDataInRealTime = false
+        // A part can start just before a frame. At the usual 600 ticks a second, that frame and the sliver
+        // before it get the same time, and then macOS can't show any frame of the file.
+        if part != nil { videoInput.mediaTimeScale = 60_000 }
         writer.add(videoInput)
 
         var pumps = [Pump(output: videoOutput, input: videoInput, label: "video")]

@@ -191,7 +191,7 @@ public enum TinyClip {
         let frames = AVAssetImageGenerator(asset: AVURLAsset(url: file))
         frames.requestedTimeToleranceBefore = .zero
         frames.requestedTimeToleranceAfter = .zero
-        return try await frames.image(at: CMTime(seconds: end - start, preferredTimescale: 60_000)).image
+        return try await frames.image(at: CMTime(value: Int64(((end - start) * 60_000).rounded()), timescale: 60_000)).image
     }
 
     /// Copies a finished file beside the original and returns where it went.
