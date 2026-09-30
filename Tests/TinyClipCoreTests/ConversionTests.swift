@@ -108,15 +108,20 @@ final class ConversionTests {
             let start = CVPixelBufferGetBaseAddressOfPlane(picture, plane)! + row * CVPixelBufferGetBytesPerRowOfPlane(picture, plane)
             return Double(start.load(fromByteOffset: column, as: UInt8.self))
         }
-        let (red, blue) = isHD ? (0.2126, 0.0722) : (0.299, 0.114)
+        let (red, blue): (Double, Double) = isHD ? (0.2126, 0.0722) : (0.299, 0.114)
         let row = CVPixelBufferGetHeight(picture) / 4
-        return [0.27, 0.49, 0.80].flatMap { place in
+        var colours: [Double] = []
+        for place in [0.27, 0.49, 0.80] {
             let column = Int(Double(CVPixelBufferGetWidth(picture)) * place) / 2 * 2
-            let y = (value(0, row, column) - 16) / 219
-            let cb = (value(1, row / 2, column) - 128) / 224, cr = (value(1, row / 2, column + 1) - 128) / 224
-            let r = y + 2 * (1 - red) * cr, b = y + 2 * (1 - blue) * cb
-            return [r, (y - red * r - blue * b) / (1 - red - blue), b].map { min(max($0, 0), 1) * 255 }
+            let y: Double = (value(0, row, column) - 16) / 219
+            let cb: Double = (value(1, row / 2, column) - 128) / 224
+            let cr: Double = (value(1, row / 2, column + 1) - 128) / 224
+            let r: Double = y + 2 * (1 - red) * cr
+            let b: Double = y + 2 * (1 - blue) * cb
+            let g: Double = (y - red * r - blue * b) / (1 - red - blue)
+            colours += [r, g, b].map { min(max($0, 0), 1) * 255 }
         }
+        return colours
     }
 
     @Test(arguments: [("untagged hd.mp4", true, 1), ("untagged hd.mp4", true, 0.15),
