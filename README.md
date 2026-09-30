@@ -44,4 +44,4 @@ The Raycast extension isn't in the Store yet. Run `just setup`, then `npm run de
 
 You need Xcode and [just](https://just.systems). Run `just setup` once. `just dev` builds the app and opens it, and `just check` runs every check.
 
-[MIT licence](LICENSE). The service logos are [trademarks of their owners](App/Logos/NOTICE.md). The nebula in the screenshot is a [Webb photo](https://images.nasa.gov/details/carina_nebula) by NASA, ESA, CSA and STScI.
+[MIT licence](LICENSE). The service logos are [trademarks of their owners](App/Logos/NOTICE.md). The Earth in the screenshot is a [NASA photo](https://images.nasa.gov/details/art002e014066) from Artemis II.
