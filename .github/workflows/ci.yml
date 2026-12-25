@@ -7,13 +7,19 @@ on:
 
 jobs:
   app:
-    runs-on: macos-latest
+    # The Shortcuts action is only built with Xcode 27 or later, and the app must also build without it.
+    strategy:
+      matrix:
+        image: [macos-latest, xcode-27]
+    runs-on: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v4
       - run: swift build
       # Tests that convert real clips are skipped here. Run them locally with TINYCLIP_CLIPS, see scripts/make-clips.sh.
       - run: swift test
       - run: scripts/build-app.sh
+      - if: matrix.image == 'xcode-27'
+        run: test -d build/TinyClip.app/Contents/Resources/Metadata.appintents
 
   raycast:
     runs-on: macos-latest
