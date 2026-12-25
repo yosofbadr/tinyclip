@@ -16,18 +16,16 @@ Right-click a video in Finder and choose **Compress with TinyClip**. It knows th
 
 ## Install
 
-You need macOS 14 or later and Xcode. There's no download yet, so clone this repo and build it:
+You need macOS 14 or later on a Mac with Apple silicon.
 
-```sh
-scripts/build-app.sh --install
-```
-
-This puts TinyClip in `~/Applications`. The Shortcuts action is only included if you build with Xcode 27 or later.
+1. Download the app from [Releases](https://github.com/yosofbadr/tinyclip/releases/latest) and unzip it.
+2. Move TinyClip to your Applications folder and open it once. That adds it to the right-click menu.
+3. It isn't notarised yet, so macOS stops it the first time. Allow it under System Settings → Privacy & Security.
 
 For the command, link it into a folder on your `PATH`:
 
 ```sh
-ln -s ~/Applications/TinyClip.app/Contents/Helpers/tinyclip ~/.local/bin/tinyclip
+ln -s /Applications/TinyClip.app/Contents/Helpers/tinyclip ~/.local/bin/tinyclip
 tinyclip video.mov --for discord
 ```
 
@@ -42,6 +40,6 @@ The Raycast extension isn't in the Store yet. Run `just setup`, then `npm run de
 
 ## Develop
 
-You need Xcode and [just](https://just.systems). Run `just setup` once. `just dev` builds the app and opens it, and `just check` runs every check.
+You need Xcode and [just](https://just.systems). Run `just setup` once. `just dev` builds the app and opens it, `just install` puts it in `~/Applications`, and `just check` runs every check. The Shortcuts action is only included if you build with Xcode 27 or later.
 
 [MIT licence](LICENSE). The service logos are [trademarks of their owners](App/Logos/NOTICE.md). The Earth in the screenshot is a [NASA photo](https://images.nasa.gov/details/art002e014066) from Artemis II.
