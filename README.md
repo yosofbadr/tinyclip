@@ -2,16 +2,17 @@
 
 # TinyClip
 
-Make a video small enough to send. Pick where it's going, and TinyClip gets it under that limit and copies it, ready to paste.
+Make a video or photo small enough to send. Pick where it's going, and TinyClip gets it under that limit and copies it, ready to paste — or saves it right next to the original.
 
 ![Choosing where a video is going in TinyClip](App/screenshots/choose.png)
 
 ## How to use it
 
-Right-click a video in Finder and choose **Compress with TinyClip**. It knows the limits of email, Discord, WhatsApp, Messenger, Teams, GitHub and Mastodon, or you can type a size.
+Right-click a video or photo in Finder and choose **Compress with TinyClip** to pick a limit, or **Quick Compress with TinyClip** to convert straight away in the background. It knows the limits of email, Discord, WhatsApp, Messenger, Teams, GitHub, GitHub Profile, Mastodon and Mastodon Profile, or you can type a size.
 
+- **Save next to the original** per conversion in the window, with **Keep File** after converting, or always in Settings.
 - **The [Raycast extension](raycast)** compresses the videos selected in Finder.
-- **Shortcuts** has a Compress Video action.
+- **Shortcuts** has Compress Video and Compress Photo actions.
 - **The `tinyclip` command** does the same from a terminal, with JSON output for scripts. Run `tinyclip --help` to see it all.
 
 ## Install

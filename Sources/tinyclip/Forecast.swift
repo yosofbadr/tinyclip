@@ -34,14 +34,22 @@ func printForecast(_ files: [URL], custom: Destination?) async -> Never {
             report.problems.append(.init(path: file.path, message: error.localizedDescription))
         }
     }
-    var destinations = Destination.presetIDs.map { (id: $0, destination: Destination.presets[$0]!) }
+    let kind: MediaKind = !sources.isEmpty && sources.allSatisfy { $0.kind == .image } ? .image : .video
+    var destinations = Destination.presetIDs(for: kind).map { (id: $0, destination: Destination.preset(id: $0, for: kind)!) }
     if let custom { destinations.append((id: "custom", destination: custom)) }
     for (id, destination) in destinations {
-        guard let forecast = TinyClip.forecast(sources, limitBytes: destination.limitBytes) else { break }
+        guard let forecast = TinyClip.forecast(sources, destination: destination) else { break }
+        let resolution: String? = if forecast.alreadyFits {
+            nil
+        } else if forecast.mediaKind == .image {
+            "\(forecast.width)×\(forecast.height)"
+        } else {
+            resolutionName(forecast.shortSide)
+        }
         report.destinations.append(.init(
             id: id, name: destination.name, megabytes: Double(destination.limitBytes) / 1_000_000,
             alreadyFits: forecast.alreadyFits,
-            resolution: forecast.alreadyFits ? nil : resolutionName(forecast.shortSide),
+            resolution: resolution,
             verdict: forecast.verdict, goodFor: forecast.goodFor))
     }
     printJSON(report)

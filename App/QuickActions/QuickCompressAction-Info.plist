@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleDisplayName</key><string>Quick Compress with TinyClip</string>
+	<key>CFBundleExecutable</key><string>TinyClipAction</string>
+	<key>CFBundleIdentifier</key><string>com.yosofbadr.tinyclip.quick-compress-action</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>Quick Compress with TinyClip</string>
+	<key>CFBundlePackageType</key><string>XPC!</string>
+	<key>CFBundleShortVersionString</key><string>1.0.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>TinyClipActionHost</key><string>quick</string>
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundlePrimaryIcon</key>
+		<dict>
+			<key>CFBundleSymbolName</key><string>bolt</string>
+		</dict>
+		<key>ISGraphicIconConfiguration</key>
+		<dict>
+			<key>ISRenderingMode</key><string>monochrome</string>
+			<key>ISSymbolName</key><string>bolt</string>
+		</dict>
+	</dict>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>NSExtensionActivationRule</key>
+			<string>SUBQUERY(extensionItems, $extensionItem, ($extensionItem.attachments.@count &gt;= 1) AND (SUBQUERY($extensionItem.attachments, $attachment, NONE $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.movie" AND NONE $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image").@count == 0)).@count &gt;= 1</string>
+			<key>NSExtensionServiceAllowsFinderPreviewItem</key><true/>
+			<key>NSExtensionServiceFinderPreviewIconName</key><string>NSActionTemplate</string>
+			<key>NSExtensionServiceAllowsTouchBarItem</key><true/>
+			<key>NSExtensionServiceTouchBarIconName</key><string>NSActionTemplate</string>
+			<key>NSExtensionServiceRoleType</key><string>NSExtensionServiceRoleTypeViewer</string>
+		</dict>
+		<key>NSExtensionPointIdentifier</key><string>com.apple.services</string>
+		<key>NSExtensionPrincipalClass</key><string>ActionRequestHandler</string>
+	</dict>
+</dict>
+</plist>

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import TinyClipApp
+@testable import TinyClipCore
 
 @MainActor @Suite(.serialized)
 struct PreferencesTests {
@@ -17,6 +18,25 @@ struct PreferencesTests {
         defaults.set("fortnight", forKey: PreferenceKey.lifetime)
         #expect(defaults.temporaryLifetime == .day)
         #expect(sandbox.makeModel().lifetime == .day)
+    }
+
+    @Test func quickDestinationsFollowLastUsedOrPinnedPreset() throws {
+        let sandbox = try Sandbox()
+        defer { sandbox.remove() }
+        let defaults = sandbox.defaults
+        #expect(defaults.quickDestination(for: .video) == Destination.presets["email"])
+        #expect(defaults.quickDestination(for: .image) == Destination.imagePresets["github-profile"])
+
+        defaults.setLastChoice("discord", for: .video)
+        defaults.setLastChoice("mastodon-profile", for: .image)
+        #expect(defaults.quickDestination(for: .video) == Destination.presets["discord"])
+        #expect(defaults.quickDestination(for: .image) == Destination.imagePresets["mastodon-profile"])
+
+        defaults.quickVideoChoice = "github"
+        defaults.quickImageChoice = JobModel.custom
+        defaults.setCustomMegabytes(0.8, for: .image)
+        #expect(defaults.quickDestination(for: .video) == Destination.presets["github"])
+        #expect(defaults.quickDestination(for: .image) == Destination(megabytes: 0.8))
     }
 
     @Test(arguments: Lifetime.allCases) func copiesAreDeletedAfterTheirLifetime(_ lifetime: Lifetime) throws {

@@ -21,6 +21,7 @@ func makeMainMenu(target: AppDelegate) -> NSMenu {
         let title = Destination.presets[choice].map { "For \($0.name)" } ?? "Custom Size"
         let item = item(title, #selector(AppDelegate.convertForChoice(_:)), index < 9 ? "\(index + 1)" : "")
         item.representedObject = choice
+        item.tag = index
         return item
     })
     let window = menu("Window", [

@@ -3,13 +3,15 @@ import TinyClipCore
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
+let presetList = (Destination.presetIDs + Destination.imagePresetIDs.filter { !Destination.presetIDs.contains($0) })
+
 let usage = """
-Make a video small enough to send.
+Make a video or photo small enough to send.
 
-  tinyclip <video>... --for \(Destination.presetIDs.joined(separator: "|"))
-  tinyclip <video>... --max <megabytes>
+  tinyclip <file>... --for \(presetList.joined(separator: "|"))
+  tinyclip <file>... --max <megabytes>
 
-  tinyclip <video>... --forecast [--max <megabytes>]
+  tinyclip <file>... --forecast [--max <megabytes>]
 
   --forecast         Print what each destination would do, as JSON
   --check            Show what would happen without writing a file
@@ -37,8 +39,8 @@ while !arguments.isEmpty {
     let argument = arguments.removeFirst()
     switch argument {
     case "--for":
-        guard let name = arguments.first, let preset = Destination.presets[name.lowercased()] else {
-            fail("--for needs one of: \(Destination.presetIDs.joined(separator: ", "))", code: 2)
+        guard let name = arguments.first, let preset = Destination.allPresets[name.lowercased()] else {
+            fail("--for needs one of: \(presetList.joined(separator: ", "))", code: 2)
         }
         arguments.removeFirst()
         destination = preset
@@ -106,8 +108,12 @@ for file in files {
     defer { report.results.append(entry) }
     do {
         let source = try await TinyClip.inspect(file)
-        say("\(name): \(megabytes(source.bytes)), \(source.width)x\(source.height), \(clock(source.duration))")
-        if TinyClip.alreadyFits(source, limitBytes: limit) {
+        if source.kind == .image {
+            say("\(name): \(megabytes(source.bytes)), \(source.width)x\(source.height)")
+        } else {
+            say("\(name): \(megabytes(source.bytes)), \(source.width)x\(source.height), \(clock(source.duration))")
+        }
+        if TinyClip.alreadyFits(source, destination: destination) {
             say("  Already fits \(destination.name). Nothing to do.")
             outputs.append(file)
             entry.status = .alreadyFits
@@ -118,24 +124,33 @@ for file in files {
             continue
         }
 
-        let plan = TinyClip.plan(source, limitBytes: limit)
+        let plan = TinyClip.plan(source, destination: destination)
         entry.status = .planned
         entry.verdict = plan.verdict
         entry.width = plan.width
         entry.height = plan.height
-        say("  Plan: \(plan.width)x\(plan.height) at \(formatNumber(plan.fps)) fps, up to \(megabytes(limit))")
+        if source.kind == .image {
+            say("  Plan: \(plan.width)x\(plan.height), up to \(megabytes(limit))")
+        } else {
+            say("  Plan: \(plan.width)x\(plan.height) at \(formatNumber(plan.fps)) fps, up to \(megabytes(limit))")
+        }
         if plan.verdict != .good {
-            let better = Planner.longestDuration(source, limitBytes: limit, atLeast: .good)
             let description = switch plan.verdict {
             case .soft: "It will look noticeably softer than the original."
             case .poor: "It will look blocky."
             default: "It will look too bad to be worth sending."
             }
-            say("  Warning: \(description) \(megabytes(limit)) looks good up to about \(clock(better)) of this video.")
+            if source.kind == .video {
+                let better = Planner.longestDuration(source, limitBytes: limit, atLeast: .good)
+                say("  Warning: \(description) \(megabytes(limit)) looks good up to about \(clock(better)) of this video.")
+            } else {
+                say("  Warning: \(description)")
+            }
         }
         if checkOnly { continue }
         if plan.verdict == .unusable, !force {
-            say("  Stopped. Trim it, use a larger limit, or add --force.")
+            say(source.kind == .image ? "  Stopped. Use a larger limit, or add --force."
+                                      : "  Stopped. Trim it, use a larger limit, or add --force.")
             exitCode = max(exitCode, 3)
             entry.status = .stopped
             entry.message = "It would look too bad to be worth sending."
@@ -143,11 +158,12 @@ for file in files {
         }
 
         let start = Date()
+        let verb = source.kind == .image ? "Compressing" : "Converting"
         let result = try await TinyClip.convert(file, source: source, destination: destination, in: outputFolder,
                                                workingFolder: { temporaryFolder = $0 }) { attempt, fraction in
             guard interactive else { return }
-            let retry = attempt > 1 ? " (try \(attempt))" : ""
-            print("\r  Converting\(retry): \(Int(fraction * 100))%   ", terminator: "")
+            let retry = source.kind == .video && attempt > 1 ? " (try \(attempt))" : ""
+            print("\r  \(verb)\(retry): \(Int(fraction * 100))%   ", terminator: "")
             fflush(stdout)
         }
         if interactive { print("\r", terminator: "") }

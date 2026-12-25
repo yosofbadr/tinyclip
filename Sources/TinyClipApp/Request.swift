@@ -5,11 +5,13 @@ import TinyClipCore
 /// so a typo can't convert the wrong file or use the wrong size.
 ///
 ///     tinyclip://open?file=<path>&file=<path>
-///     tinyclip://convert?file=<path>&for=email
-///     tinyclip://convert?file=<path>&max=<megabytes>
+///     tinyclip://quick?file=<path>&file=<path>[&keep=true]
+///     tinyclip://convert?file=<path>&for=email[&keep=true]
+///     tinyclip://convert?file=<path>&max=<megabytes>[&keep=true]
 enum Request: Equatable {
     case open([URL])
-    case convert([URL], Destination)
+    case quick([URL], keep: Bool? = nil)
+    case convert([URL], Destination, keep: Bool? = nil)
 
     init(_ link: URL) throws {
         guard let parts = URLComponents(url: link, resolvingAgainstBaseURL: false),
@@ -18,22 +20,30 @@ enum Request: Equatable {
         }
         var files: [URL] = []
         var destinations: [Destination] = []
+        var keep: Bool?
         for item in parts.queryItems ?? [] {
             let value = item.value ?? ""
             switch item.name {
             case "file": files.append(try Self.file(value))
             case "for": destinations.append(try Self.preset(value))
             case "max": destinations.append(try Self.size(value))
+            case "keep":
+                guard keep == nil, let parsed = Self.flag(value) else {
+                    throw TinyClipError("“\(value)” isn't a valid keep setting. Use true or false.")
+                }
+                keep = parsed
             default: throw TinyClipError("TinyClip doesn't understand “\(item.name)” in this link.")
             }
         }
-        guard !files.isEmpty else { throw TinyClipError("The link doesn't name a video.") }
+        guard !files.isEmpty else { throw TinyClipError("The link doesn't name a file.") }
 
         switch parts.host?.lowercased() {
-        case "open" where destinations.isEmpty:
+        case "open" where destinations.isEmpty && keep == nil:
             self = .open(files)
+        case "quick" where destinations.isEmpty:
+            self = .quick(files, keep: keep)
         case "convert" where destinations.count == 1:
-            self = .convert(files, destinations[0])
+            self = .convert(files, destinations[0], keep: keep)
         case "convert":
             throw TinyClipError("The link has to give one destination or one size.")
         default:
@@ -43,13 +53,13 @@ enum Request: Equatable {
 
     private static func file(_ path: String) throws -> URL {
         guard path.hasPrefix("/"), !path.contains("\0") else {
-            throw TinyClipError("The link has to give the full path of each video.")
+            throw TinyClipError("The link has to give the full path of each file.")
         }
         return URL(fileURLWithPath: path)
     }
 
     private static func preset(_ id: String) throws -> Destination {
-        guard let destination = Destination.presets[id] else {
+        guard let destination = Destination.allPresets[id] else {
             throw TinyClipError("TinyClip doesn't have a destination called “\(id)”.")
         }
         return destination
@@ -60,6 +70,14 @@ enum Request: Equatable {
             throw TinyClipError("“\(text)” isn't a size TinyClip can use. Give a number of megabytes from 0.1 to 1,000,000.")
         }
         return Destination(megabytes: megabytes)
+    }
+
+    private static func flag(_ text: String) -> Bool? {
+        switch text {
+        case "true": true
+        case "false": false
+        default: nil
+        }
     }
 }
 

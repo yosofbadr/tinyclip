@@ -45,11 +45,15 @@ struct DropZone: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "film").font(.largeTitle).imageScale(.large)
-                .foregroundStyle(isTargeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .accessibilityHidden(true)
-            Text("Drop a video here").font(.headline)
-            Button("Choose Video…") { model.isChoosingFiles = true }.keyboardShortcut(.defaultAction)
+            HStack(spacing: 10) {
+                Image(systemName: "film")
+                Image(systemName: "photo")
+            }
+            .font(.title).imageScale(.large)
+            .foregroundStyle(isTargeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .accessibilityHidden(true)
+            Text("Drop a video or photo here").font(.headline)
+            Button("Choose Files…") { model.isChoosingFiles = true }.keyboardShortcut(.defaultAction)
             Text("Or right-click one in Finder and choose Compress with TinyClip.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -63,7 +67,7 @@ struct DropZone: View {
             shape.strokeBorder(isTargeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary),
                                style: StrokeStyle(lineWidth: isTargeted ? 2 : 1, dash: [6, 4]))
         }
-        .fileImporter(isPresented: $model.isChoosingFiles, allowedContentTypes: [.movie], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $model.isChoosingFiles, allowedContentTypes: [.movie, .image], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { model.load(urls) }
         }
     }
@@ -74,7 +78,7 @@ private struct Header: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Thumbnail(image: model.videos.first?.thumbnail)
+            Thumbnail(image: model.videos.first?.thumbnail, kind: model.mediaKind)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.name).font(.headline).lineLimit(1).truncationMode(.middle).help(model.name)
                 Text(details).foregroundStyle(.secondary)
@@ -88,6 +92,9 @@ private struct Header: View {
         if model.phase == .loading { return "Reading…" }
         guard model.videos.count == 1, let source = model.videos.first?.source else {
             return "\(sizeText(model.totalBytes)) in total"
+        }
+        if source.kind == .image {
+            return "\(sizeText(source.bytes)), \(source.width) × \(source.height)"
         }
         return "\(sizeText(source.bytes)), \(resolutionName(min(source.width, source.height))), \(clockText(source.duration))"
     }

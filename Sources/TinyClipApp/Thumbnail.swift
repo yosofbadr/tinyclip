@@ -1,15 +1,17 @@
 import AppKit
 import SwiftUI
+import TinyClipCore
 
 struct Thumbnail: View {
     let image: NSImage?
+    var kind: MediaKind = .video
 
     var body: some View {
         Group {
             if let image {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
-                Image(systemName: "film").font(.title3).foregroundStyle(.secondary)
+                Image(systemName: kind == .image ? "photo" : "film").font(.title3).foregroundStyle(.secondary)
             }
         }
         .frame(width: 64, height: 48)
@@ -26,9 +28,9 @@ struct ResultThumbnail: View {
 
     var body: some View {
         let image = model.videos.first?.thumbnail
-        Thumbnail(image: image)
+        Thumbnail(image: image, kind: model.mediaKind)
             .overlay { DragSource(files: model.results, image: image) { model.isDragging = $0 } }
-            .help("Drag this into a message")
+            .help("Drag this into a message or window")
     }
 }
 

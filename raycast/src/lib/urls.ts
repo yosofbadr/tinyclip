@@ -1,8 +1,9 @@
 import type { Target } from "./targets.ts";
 
-export function convertURL(videos: string[], target: Target): string {
+export function convertURL(videos: string[], target: Target, options?: { keep?: boolean }): string {
   const limit = typeof target === "number" ? `max=${target}` : `for=${encodeURIComponent(target.id)}`;
-  return `tinyclip://convert?${fileQuery(videos)}&${limit}`;
+  const keep = options?.keep === undefined ? "" : `&keep=${options.keep}`;
+  return `tinyclip://convert?${fileQuery(videos)}&${limit}${keep}`;
 }
 
 export function openURL(videos: string[]): string {

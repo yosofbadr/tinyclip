@@ -22,3 +22,10 @@ test("spaces are written as %20", () => {
 test("a custom size is sent as max", () => {
   assert.equal(convertURL(["/a.mov"], 7.5), "tinyclip://convert?file=%2Fa.mov&max=7.5");
 });
+
+test("saving next to the file sends keep=true", () => {
+  assert.equal(
+    convertURL(["/a.mov"], { id: "discord", name: "Discord" }, { keep: true }),
+    "tinyclip://convert?file=%2Fa.mov&for=discord&keep=true",
+  );
+});

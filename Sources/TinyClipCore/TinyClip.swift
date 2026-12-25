@@ -8,22 +8,48 @@ public struct Result: Sendable {
     public let attempts: Int
 }
 
-/// What a destination would do to a set of videos. With several, the worst one decides.
+/// What a destination would do to a set of files. With several, the worst one decides.
 public struct Forecast: Equatable, Sendable {
     /// Short side of the picture after converting. 0 when nothing needs converting.
     public let shortSide: Int
     public let verdict: Verdict
     public let alreadyFits: Bool
-    /// Seconds of the hardest video that would still look good.
+    /// Seconds of the hardest video that would still look good. 0 for photos.
     public let goodFor: Double
+    public let mediaKind: MediaKind
+    /// Planned pixel dimensions for photos (0 when nothing needs converting).
+    public let width: Int
+    public let height: Int
+
+    public init(shortSide: Int, verdict: Verdict, alreadyFits: Bool, goodFor: Double,
+                mediaKind: MediaKind = .video, width: Int = 0, height: Int = 0) {
+        self.shortSide = shortSide
+        self.verdict = verdict
+        self.alreadyFits = alreadyFits
+        self.goodFor = goodFor
+        self.mediaKind = mediaKind
+        self.width = width
+        self.height = height
+    }
 }
 
 public enum TinyClip {
     static let maximumAttempts = 6
 
+    public static func isImage(_ url: URL) -> Bool { ImageEncoder.isImageFile(url) }
+
+    public static func imageFrame(of url: URL) throws -> CGImage { try ImageEncoder.loadImage(of: url) }
+
+    public static func imageThumbnail(of url: URL, maxPixelSize: Int = 240) -> CGImage? {
+        ImageEncoder.thumbnail(of: url, maxPixelSize: maxPixelSize)
+    }
+
     public static func inspect(_ url: URL) async throws -> SourceInfo {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw TinyClipError("The file has been moved or deleted.")
+        }
+        if ImageEncoder.isImageFile(url) {
+            return try ImageEncoder.inspect(url)
         }
         // VP9 in an MP4 is common in downloads, and macOS only decodes it for apps that ask.
         VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
@@ -80,36 +106,57 @@ public enum TinyClip {
         return profile <= 100
     }
 
-    public static func plan(_ source: SourceInfo, limitBytes: Int64) -> Plan {
-        Planner.plan(source, targetBytes: Double(limitBytes) * 0.95)
+    public static func plan(_ source: SourceInfo, limitBytes: Int64, maxDimension: Int? = nil) -> Plan {
+        let target = source.kind == .image ? Double(limitBytes) : Double(limitBytes) * 0.95
+        return Planner.plan(source, targetBytes: target, maxDimension: maxDimension)
+    }
+
+    public static func plan(_ source: SourceInfo, destination: Destination) -> Plan {
+        plan(source, limitBytes: destination.limitBytes, maxDimension: destination.maxDimension)
     }
 
     /// True when the original can be sent as it is.
-    public static func alreadyFits(_ source: SourceInfo, limitBytes: Int64) -> Bool {
-        source.bytes <= limitBytes && source.playsEverywhere
+    public static func alreadyFits(_ source: SourceInfo, limitBytes: Int64, maxDimension: Int? = nil) -> Bool {
+        guard source.bytes <= limitBytes, source.playsEverywhere else { return false }
+        if source.kind == .image, let maxDimension, max(source.width, source.height) > maxDimension { return false }
+        return true
     }
 
-    public static func forecast(_ sources: [SourceInfo], limitBytes: Int64) -> Forecast? {
+    public static func alreadyFits(_ source: SourceInfo, destination: Destination) -> Bool {
+        alreadyFits(source, limitBytes: destination.limitBytes, maxDimension: destination.maxDimension)
+    }
+
+    public static func forecast(_ sources: [SourceInfo], limitBytes: Int64, maxDimension: Int? = nil) -> Forecast? {
         guard !sources.isEmpty else { return nil }
-        let pending = sources.filter { !alreadyFits($0, limitBytes: limitBytes) }
+        let kind: MediaKind = sources.allSatisfy { $0.kind == .image } ? .image : .video
+        let pending = sources.filter { !alreadyFits($0, limitBytes: limitBytes, maxDimension: maxDimension) }
         guard !pending.isEmpty else {
-            return Forecast(shortSide: 0, verdict: .good, alreadyFits: true, goodFor: 0)
+            return Forecast(shortSide: 0, verdict: .good, alreadyFits: true, goodFor: 0, mediaKind: kind)
         }
         let order: [Verdict] = [.unusable, .poor, .soft, .good]
-        let plans = pending.map { (source: $0, plan: plan($0, limitBytes: limitBytes)) }
+        let plans = pending.map { (source: $0, plan: plan($0, limitBytes: limitBytes, maxDimension: maxDimension)) }
         let worst = plans.min {
             (order.firstIndex(of: $0.plan.verdict)!, $0.plan.shortSide) < (order.firstIndex(of: $1.plan.verdict)!, $1.plan.shortSide)
         }!
         return Forecast(shortSide: worst.plan.shortSide, verdict: worst.plan.verdict, alreadyFits: false,
-                        goodFor: Planner.longestDuration(worst.source, limitBytes: limitBytes, atLeast: .good))
+                        goodFor: Planner.longestDuration(worst.source, limitBytes: limitBytes, atLeast: .good),
+                        mediaKind: worst.source.kind, width: worst.plan.width, height: worst.plan.height)
     }
 
-    /// Writes a new MP4 that is never larger than the limit, in `folder` or else beside the original.
+    public static func forecast(_ sources: [SourceInfo], destination: Destination) -> Forecast? {
+        forecast(sources, limitBytes: destination.limitBytes, maxDimension: destination.maxDimension)
+    }
+
+    /// Writes a new file that is never larger than the limit, in `folder` or else beside the original.
     /// `workingFolder` receives the temporary folder, so the caller can delete it if interrupted.
     public static func convert(_ url: URL, source: SourceInfo, destination: Destination, in folder: URL? = nil,
                                workingFolder: (URL) -> Void = { _ in },
                                progress: @escaping (_ attempt: Int, _ fraction: Double) -> Void = { _, _ in }
     ) async throws -> Result {
+        if source.kind == .image {
+            return try convertImage(url, source: source, destination: destination, in: folder,
+                                    workingFolder: workingFolder, progress: progress)
+        }
         let limit = destination.limitBytes
         let folder = folder ?? url.deletingLastPathComponent()
         // AVAssetWriter can leave a second copy next to its output, so it gets a folder of its own.
@@ -156,6 +203,35 @@ public enum TinyClip {
         throw TinyClipError("This video could not be brought under \(formatNumber(Double(limit) / 1e6)) MB. No file was written.")
     }
 
+    private static func convertImage(_ url: URL, source: SourceInfo, destination: Destination, in folder: URL?,
+                                     workingFolder: (URL) -> Void,
+                                     progress: @escaping (_ attempt: Int, _ fraction: Double) -> Void) throws -> Result {
+        let limit = destination.limitBytes
+        let folder = folder ?? url.deletingLastPathComponent()
+        let working = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                                  appropriateFor: folder, create: true)
+        workingFolder(working)
+        defer { try? FileManager.default.removeItem(at: working) }
+
+        let encoded = try ImageEncoder.encode(url, source: source, limitBytes: limit,
+                                              maxDimension: destination.maxDimension, progress: progress)
+        try Task.checkCancellation()
+        let temporary = working.appendingPathComponent("tinyclip.\(encoded.fileExtension)")
+        try encoded.data.write(to: temporary, options: .atomic)
+        let bytes = try fileSize(temporary)
+        guard bytes <= limit else {
+            throw TinyClipError("This image could not be brought under \(formatNumber(Double(limit) / 1e6)) MB. No file was written.")
+        }
+        let output = freeURL(in: folder, base: url.deletingPathExtension().lastPathComponent,
+                             suffix: destination.name, fileExtension: encoded.fileExtension)
+        try FileManager.default.moveItem(at: temporary, to: output)
+        let plan = Plan(width: encoded.width, height: encoded.height, fps: 0, videoBitrate: 0,
+                        audioBitrate: 0, audioChannels: 0,
+                        verdict: Planner.plan(source, targetBytes: Double(limit), maxDimension: destination.maxDimension).verdict,
+                        rung: 0, targetBytes: limit, maxDimension: destination.maxDimension)
+        return Result(url: output, bytes: bytes, plan: plan, attempts: encoded.attempts)
+    }
+
     /// How much of the work is done at `seconds`, from 0 to 1. Used to guess the full size of an unfinished encode.
     /// Busy stretches also take up more of the original, so a frame's place in that file tells more than the clock.
     /// It returns the larger of the two, because a guess that is too big costs quality and one too small only time.
@@ -174,6 +250,10 @@ public enum TinyClip {
     /// The frame at `seconds`, or in the middle, as it will look after converting.
     /// Encodes the two seconds before it too, because the first frames get more bits than the rest.
     public static func preview(_ url: URL, source: SourceInfo, plan: Plan, at seconds: Double? = nil) async throws -> CGImage {
+        if source.kind == .image {
+            let limit = plan.targetBytes > 0 ? plan.targetBytes : source.bytes
+            return try ImageEncoder.preview(url, source: source, limitBytes: limit, maxDimension: plan.maxDimension)
+        }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("tinyclip-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporary) }
@@ -196,8 +276,10 @@ public enum TinyClip {
 
     /// Copies a finished file beside the original and returns where it went.
     public static func keep(_ file: URL, beside original: URL, destination: Destination) throws -> URL {
+        let ext = file.pathExtension.isEmpty ? "mp4" : file.pathExtension
         let output = freeURL(in: original.deletingLastPathComponent(),
-                             base: original.deletingPathExtension().lastPathComponent, suffix: destination.name)
+                             base: original.deletingPathExtension().lastPathComponent,
+                             suffix: destination.name, fileExtension: ext)
         try FileManager.default.copyItem(at: file, to: output)
         return output
     }
@@ -210,11 +292,11 @@ public enum TinyClip {
         }
     }
 
-    static func freeURL(in folder: URL, base: String, suffix: String) -> URL {
-        var candidate = folder.appendingPathComponent("\(base) (\(suffix)).mp4")
+    static func freeURL(in folder: URL, base: String, suffix: String, fileExtension: String = "mp4") -> URL {
+        var candidate = folder.appendingPathComponent("\(base) (\(suffix)).\(fileExtension)")
         var number = 2
         while FileManager.default.fileExists(atPath: candidate.path) {
-            candidate = folder.appendingPathComponent("\(base) (\(suffix) \(number)).mp4")
+            candidate = folder.appendingPathComponent("\(base) (\(suffix) \(number)).\(fileExtension)")
             number += 1
         }
         return candidate

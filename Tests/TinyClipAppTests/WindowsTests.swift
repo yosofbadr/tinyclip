@@ -55,6 +55,17 @@ final class WindowsTests {
         #expect(FileManager.default.fileExists(atPath: sandbox.copied[0].path))
     }
 
+    @Test func quickConvertUsesLastVideoChoiceAndBypassesChooser() async throws {
+        defer { sandbox.remove() }
+        sandbox.defaults.lastChoice = "discord"
+        windows.quickConvert([try sandbox.clip("hdr0.mov")])
+        let panel = try #require(windows.panels.first)
+        #expect(windows.jobs.isEmpty)
+        try await wait { panel.model.isSettled }
+        #expect(sandbox.copied.map(\.lastPathComponent) == ["hdr0 (Discord).mp4"])
+        #expect(sandbox.store.contains(sandbox.copied[0]))
+    }
+
     @Test func asksInAWindowWhenTheResultWouldBeUnusable() async throws {
         defer { sandbox.remove() }
         windows.handle(link("convert", [try sandbox.clip("long.mp4")], "&max=5"))

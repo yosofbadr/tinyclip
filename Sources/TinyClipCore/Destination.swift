@@ -5,11 +5,14 @@ public struct Destination: Equatable, Identifiable, Sendable {
     public let id: String
     public let name: String
     public let limitBytes: Int64
+    /// Optional cap on the longer side in pixels, such as GitHub's 3000 × 3000 px limit on profile pictures.
+    public let maxDimension: Int?
 
-    public init(id: String = "custom", name: String, limitBytes: Int64) {
+    public init(id: String = "custom", name: String, limitBytes: Int64, maxDimension: Int? = nil) {
         self.id = id
         self.name = name
         self.limitBytes = limitBytes
+        self.maxDimension = maxDimension
     }
 
     public init(megabytes: Double) {
@@ -36,9 +39,44 @@ public struct Destination: Equatable, Identifiable, Sendable {
         Destination(id: "mastodon", name: "Mastodon", limitBytes: 99_000_000),
     ]
 
-    /// The order to list presets in.
+    /// Presets shown for photos, tightest first.
+    private static let orderedImages = [
+        // Must be under 1 MB and smaller than 3000 × 3000 px. docs.github.com "Personalizing your profile"
+        Destination(id: "github-profile", name: "GitHub Profile", limitBytes: 1_000_000, maxDimension: 2999),
+        // Avatars up to 2 MB. docs.joinmastodon.org/user/profile
+        Destination(id: "mastodon-profile", name: "Mastodon Profile", limitBytes: 2_000_000),
+        // Profile and server avatars. support.discord.com "Per-Server Profiles"
+        Destination(id: "discord-profile", name: "Discord Profile", limitBytes: 8_000_000),
+        // Images in issues, pull requests and comments. docs.github.com "Attaching files"
+        presets["github"]!,
+        // Default image attachment limit on Mastodon. docs.joinmastodon.org/user/posting
+        Destination(id: "mastodon-photo", name: "Mastodon", limitBytes: 16_000_000),
+        presets["email"]!,
+        presets["discord"]!,
+    ]
+
+    /// The order to list video presets in.
     public static let presetIDs = ordered.map(\.id)
     public static let presets = Dictionary(uniqueKeysWithValues: ordered.map { ($0.id, $0) })
+
+    /// The order to list photo presets in.
+    public static let imagePresetIDs = orderedImages.map(\.id)
+    public static let imagePresets = Dictionary(uniqueKeysWithValues: orderedImages.map { ($0.id, $0) })
+
+    /// Every preset id across videos and photos.
+    public static let allPresets = presets.merging(imagePresets) { video, _ in video }
+
+    public static func presetIDs(for kind: MediaKind) -> [String] {
+        kind == .image ? imagePresetIDs : presetIDs
+    }
+
+    public static func preset(id: String, for kind: MediaKind? = nil) -> Destination? {
+        switch kind {
+        case .image: imagePresets[id] ?? presets[id]
+        case .video: presets[id] ?? imagePresets[id]
+        case nil: allPresets[id]
+        }
+    }
 }
 
 public func resolutionName(_ shortSide: Int) -> String { shortSide == 2160 ? "4K" : "\(shortSide)p" }

@@ -45,8 +45,8 @@ final class JobWindow: AppWindow {
         default:
             let hasModifiers = !event.modifierFlags.isDisjoint(with: [.command, .option, .control])
             if !hasModifiers, model.phase == .choosing, let number = event.characters.flatMap(Int.init),
-               (1...9).contains(number), number <= JobModel.choices.count {
-                model.selection = JobModel.choices[number - 1]
+               (1...9).contains(number), number <= model.choices.count {
+                model.selection = model.choices[number - 1]
             } else {
                 super.keyDown(with: event)
             }

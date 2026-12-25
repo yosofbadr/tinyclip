@@ -10,16 +10,16 @@ struct WelcomeView: View {
             VStack(spacing: 8) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 80, height: 80).accessibilityHidden(true)
                 Text("Welcome to TinyClip").font(.title.bold()).accessibilityAddTraits(.isHeader)
-                Text("It makes a video small enough to send, then copies it so you can paste it.")
+                Text("It makes a video or photo small enough to send, then copies it or saves it next to the original.")
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             VStack(alignment: .leading, spacing: 18) {
-                Way(symbol: "cursorarrow.click.2", title: "Right-click a video in Finder",
-                    text: "Choose Compress with TinyClip. It can be under Quick Actions or Services.") {
+                Way(symbol: "cursorarrow.click.2", title: "Right-click a video or photo in Finder",
+                    text: "Choose Compress with TinyClip to pick a limit, or Quick Compress with TinyClip to convert straight to your clipboard.") {
                     Button("Not there? Turn it on in System Settings…") { openURL(Self.keyboardSettings) }
                         .help("Click Keyboard Shortcuts, then Services, then Files and Folders")
                 }
-                Way(symbol: "square.and.arrow.down", title: "Drop a video on the TinyClip window",
+                Way(symbol: "square.and.arrow.down", title: "Drop files on the TinyClip window",
                     text: "Open TinyClip whenever you need the window.")
                 Way(symbol: "command", title: "Use Raycast",
                     text: "With the TinyClip extension, select a video and run Compress Video.")

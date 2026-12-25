@@ -3,7 +3,7 @@ import AVFoundation
 import Observation
 import TinyClipCore
 
-/// One job: the videos it was given, and what is happening to them. A window or a panel shows it.
+/// One job: the videos or photos it was given, and what is happening to them. A window or a panel shows it.
 @MainActor @Observable
 final class JobModel {
     enum Phase: Equatable { case empty, loading, choosing, converting, finished, failed(String) }
@@ -23,7 +23,7 @@ final class JobModel {
 
     enum Direction { case left, right, up, down }
 
-    /// The chooser's tiles, in order: the presets, then a size of the user's own.
+    /// The default video chooser tiles, in order: the presets, then a size of the user's own.
     nonisolated static let choices = Destination.presetIDs + [custom]
     nonisolated static let custom = "custom"
 
@@ -31,6 +31,7 @@ final class JobModel {
     /// Everything the job was asked to handle, including files that turn out to be unreadable.
     private(set) var files: [URL] = []
     private(set) var videos: [Video] = []
+    private(set) var mediaKind: MediaKind = .video
     private(set) var destination: Destination?
     private(set) var progress = 0.0
     private(set) var currentIndex = 0
@@ -45,6 +46,17 @@ final class JobModel {
     private var failures: [Problem] = []
     var problems: [Problem] { unreadable + failures }
 
+    /// The chooser's tiles for the current kind of file.
+    var choices: [String] { Destination.presetIDs(for: mediaKind) + [Self.custom] }
+
+    /// Save the compressed file right next to the original instead of in the temporary folder.
+    /// Defaults to the Settings toggle until changed for this job.
+    private var keepsFilesOverride: Bool?
+    var keepsFiles: Bool {
+        get { keepsFilesOverride ?? defaults.keepsFiles }
+        set { keepsFilesOverride = newValue }
+    }
+
     /// The tile that Return converts for.
     var selection: String { didSet { updatePreview() } }
     /// The tile under the pointer. The preview shows it without selecting it.
@@ -52,7 +64,9 @@ final class JobModel {
     /// The size in the custom tile. 0 while the field doesn't hold a usable number.
     var customMegabytes: Double {
         didSet {
-            if customMegabytes > 0 { defaults.customMegabytes = customMegabytes }
+            if !isSyncingMediaKind, customMegabytes > 0 {
+                defaults.setCustomMegabytes(customMegabytes, for: mediaKind)
+            }
             updatePreview()
         }
     }
@@ -67,6 +81,7 @@ final class JobModel {
     private let store: TemporaryStore
     private let pasteboard: NSPasteboard
     private var copiedChangeCount = 0
+    private var isSyncingMediaKind = false
     /// The original for each entry in `results`.
     private var originals: [URL] = []
     private var task: Task<Void, Never>?
@@ -77,14 +92,14 @@ final class JobModel {
         self.pasteboard = pasteboard
         self.store = store
         self.preview = preview ?? ResultPreview()
-        customMegabytes = defaults.customMegabytes > 0 ? defaults.customMegabytes : 25
+        customMegabytes = defaults.defaultCustomMegabytes(for: .video)
         selection = defaults.lastChoice.flatMap { Self.choices.contains($0) ? $0 : nil } ?? Self.choices[0]
     }
 
     var totalBytes: Int64 { videos.reduce(0) { $0 + $1.source.bytes } }
     var lifetime: Lifetime { defaults.temporaryLifetime }
 
-    /// Reads the videos, then calls `next` if at least one of them can be used.
+    /// Reads the files, then calls `next` if at least one of them can be used.
     func load(_ urls: [URL], then next: @escaping () -> Void = {}) {
         guard !urls.isEmpty, phase != .converting else { return }
         task?.cancel()
@@ -93,12 +108,13 @@ final class JobModel {
         results = []
         unreadable = []
         failures = []
+        applyMediaKind(urls.allSatisfy(TinyClip.isImage) ? .image : .video)
         phase = .loading
         task = Task {
             for url in urls {
                 do {
                     let source = try await TinyClip.inspect(url)
-                    let thumbnail = await Self.thumbnail(for: url)
+                    let thumbnail = await Self.thumbnail(for: url, source: source)
                     if Task.isCancelled { return }
                     videos.append(Video(url: url, source: source, thumbnail: thumbnail))
                 } catch {
@@ -110,23 +126,40 @@ final class JobModel {
                 phase = .failed(problems.count == 1 ? problems[0].reason : summary(of: problems))
                 return
             }
+            let detected: MediaKind = videos.allSatisfy { $0.source.kind == .image } ? .image : .video
+            applyMediaKind(detected)
             phase = .choosing
             next()
         }
     }
 
-    /// Shows a problem that isn't about a video, such as a link that makes no sense.
+    private func applyMediaKind(_ kind: MediaKind) {
+        let changed = mediaKind != kind
+        mediaKind = kind
+        isSyncingMediaKind = true
+        defer { isSyncingMediaKind = false }
+        if changed {
+            customMegabytes = defaults.defaultCustomMegabytes(for: kind)
+        }
+        if let saved = defaults.lastChoice(for: kind), choices.contains(saved) {
+            selection = saved
+        } else if !choices.contains(selection) || changed {
+            selection = choices[0]
+        }
+    }
+
+    /// Shows a problem that isn't about a file, such as a link that makes no sense.
     func fail(_ message: String) { phase = .failed(message) }
 
     /// The destination a tile stands for, or nil while the custom size isn't usable.
     func destination(for choice: String) -> Destination? {
-        if choice != Self.custom { return Destination.presets[choice] }
+        if choice != Self.custom { return Destination.preset(id: choice, for: mediaKind) }
         return customMegabytes > 0 ? Destination(megabytes: customMegabytes) : nil
     }
 
-    /// What this destination would do to the videos.
+    /// What this destination would do to the files.
     func forecast(for destination: Destination) -> Forecast? {
-        TinyClip.forecast(videos.map(\.source), limitBytes: destination.limitBytes)
+        TinyClip.forecast(videos.map(\.source), destination: destination)
     }
 
     /// True when the result would be too poor to send without asking.
@@ -135,22 +168,23 @@ final class JobModel {
     }
 
     func select(_ destination: Destination) {
-        let preset = Self.choices.first { Destination.presets[$0] == destination }
+        let preset = choices.first { Destination.preset(id: $0, for: mediaKind) == destination }
         if preset == nil { customMegabytes = Double(destination.limitBytes) / 1_000_000 }
         selection = preset ?? Self.custom
     }
 
     /// Moves through the grid. Going down to a short last row lands on its last tile.
     func moveSelection(_ direction: Direction, columns: Int = Chooser.columns) {
-        guard phase == .choosing, let index = Self.choices.firstIndex(of: selection) else { return }
-        let last = Self.choices.count - 1
+        let list = choices
+        guard phase == .choosing, let index = list.firstIndex(of: selection) else { return }
+        let last = list.count - 1
         let target = switch direction {
         case .left: index - 1
         case .right: index + 1
         case .up: index - columns
         case .down: index / columns < last / columns ? min(index + columns, last) : index
         }
-        if Self.choices.indices.contains(target) { selection = Self.choices[target] }
+        if list.indices.contains(target) { selection = list[target] }
     }
 
     func convertSelection() {
@@ -163,21 +197,21 @@ final class JobModel {
     private func updatePreview() {
         guard phase == .choosing, let destination = destination(for: shownChoice),
               let video = hardestVideo(for: destination) else { return preview.pause() }
-        let fits = TinyClip.alreadyFits(video.source, limitBytes: destination.limitBytes)
+        let fits = TinyClip.alreadyFits(video.source, destination: destination)
         preview.show(.init(url: video.url, source: video.source,
-                           plan: fits ? nil : TinyClip.plan(video.source, limitBytes: destination.limitBytes)))
+                           plan: fits ? nil : TinyClip.plan(video.source, destination: destination)))
     }
 
-    /// The video that decides the forecast.
+    /// The file that decides the forecast.
     private func hardestVideo(for destination: Destination) -> Video? {
         let forecast = forecast(for: destination)
-        return videos.first { TinyClip.forecast([$0.source], limitBytes: destination.limitBytes) == forecast } ?? videos.first
+        return videos.first { TinyClip.forecast([$0.source], destination: destination) == forecast } ?? videos.first
     }
 
     func convert(for destination: Destination) {
         guard phase == .choosing else { return }
         self.destination = destination
-        defaults.lastChoice = selection
+        defaults.setLastChoice(selection, for: mediaKind)
         progress = 0
         currentIndex = 0
         isRetrying = false
@@ -186,15 +220,16 @@ final class JobModel {
         resultBytes = 0
         failures = []
         phase = .converting
-        let folder = defaults.keepsFiles ? nil : store.folder
+        let folder = keepsFiles ? nil : store.folder
         task = Task {
-            let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Converting video")
+            let reason = mediaKind == .image ? "Compressing photo" : "Converting video"
+            let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: reason)
             defer { ProcessInfo.processInfo.endActivity(activity) }
             for (index, video) in videos.enumerated() {
                 currentIndex = index
                 isRetrying = false
                 do {
-                    if TinyClip.alreadyFits(video.source, limitBytes: destination.limitBytes) {
+                    if TinyClip.alreadyFits(video.source, destination: destination) {
                         results.append(video.url)
                         resultBytes += video.source.bytes
                     } else {
@@ -203,7 +238,7 @@ final class JobModel {
                         let result = try await TinyClip.convert(video.url, source: video.source, destination: destination, in: folder, progress: { attempt, fraction in
                             Task { @MainActor in
                                 guard self.phase == .converting, self.currentIndex == index else { return }
-                                self.isRetrying = attempt > 1
+                                self.isRetrying = video.source.kind == .video && attempt > 1
                                 self.progress = (Double(index) + fraction) / count
                             }
                         })
@@ -255,7 +290,7 @@ final class JobModel {
         if phase == .finished { isOnClipboard = pasteboard.changeCount == copiedChangeCount }
     }
 
-    /// True when every video was small enough to send as it is.
+    /// True when every file was small enough to send as it is.
     var usedOriginals: Bool { !results.isEmpty && results == originals }
 
     /// True while a finished file is in the app's folder and will be deleted.
@@ -279,7 +314,11 @@ final class JobModel {
 
     func showInFinder() { NSWorkspace.shared.activateFileViewerSelecting(results) }
 
-    private static func thumbnail(for url: URL) async -> NSImage? {
+    private static func thumbnail(for url: URL, source: SourceInfo) async -> NSImage? {
+        if source.kind == .image {
+            guard let image = TinyClip.imageThumbnail(of: url, maxPixelSize: 240) else { return nil }
+            return NSImage(cgImage: image, size: .zero)
+        }
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 240, height: 240)

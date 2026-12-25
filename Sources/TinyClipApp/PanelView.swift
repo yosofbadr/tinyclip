@@ -10,7 +10,7 @@ struct PanelView: View {
             if model.phase == .finished {
                 ResultThumbnail(model: model)
             } else if isWorking {
-                Thumbnail(image: model.videos.first?.thumbnail)
+                Thumbnail(image: model.videos.first?.thumbnail, kind: model.mediaKind)
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

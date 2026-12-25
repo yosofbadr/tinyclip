@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// Says the files are on the clipboard, or that they no longer are.
+/// Says the files are on the clipboard, saved next to the original, or no longer on the clipboard.
 struct CopiedLabel: View {
     let model: JobModel
 
     var body: some View {
-        if model.isOnClipboard {
+        if model.isOnClipboard || (!model.hasTemporaryResults && !model.usedOriginals) {
             Label { Text(model.copiedText) } icon: {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .green)
             }

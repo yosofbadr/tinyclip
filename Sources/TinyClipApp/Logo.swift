@@ -12,6 +12,13 @@ struct Logo: View {
 
     /// Simple Icons has no logo for Teams.
     static let symbols = ["email": "envelope.fill", "teams": "person.2.fill", JobModel.custom: "slider.horizontal.3"]
+    /// Photo-specific presets reuse the parent service's logo.
+    private static let aliases = [
+        "github-profile": "github",
+        "mastodon-profile": "mastodon",
+        "mastodon-photo": "mastodon",
+        "discord-profile": "discord",
+    ]
 
     /// Where scripts/build-app.sh puts App/Logos. Tests point it at the originals.
     @MainActor static var folder = Bundle.main.resourceURL?.appending(path: "Logos")
@@ -30,8 +37,9 @@ struct Logo: View {
     }
 
     @MainActor static func image(_ id: String, isDark: Bool) -> NSImage? {
-        guard symbols[id] == nil else { return nil }
-        for name in isDark ? ["\(id)@dark", id] : [id] {
+        let base = aliases[id] ?? id
+        guard symbols[base] == nil else { return nil }
+        for name in isDark ? ["\(base)@dark", base] : [base] {
             if let image = loaded[name] { return image }
             if let url = folder?.appending(path: "\(name).svg"), let image = NSImage(contentsOf: url) {
                 loaded[name] = image

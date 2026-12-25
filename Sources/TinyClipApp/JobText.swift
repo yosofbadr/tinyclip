@@ -3,10 +3,17 @@ import TinyClipCore
 
 /// The words the window and the panel share.
 extension JobModel {
-    /// The video's name, or how many there are.
+    /// The file's name, or how many there are.
     var name: String {
         let shown = phase == .finished ? results : videos.isEmpty ? files : videos.map(\.url)
-        return shown.count == 1 ? shown[0].lastPathComponent : "\(shown.count) videos"
+        if shown.count == 1 { return shown[0].lastPathComponent }
+        if !videos.isEmpty {
+            if videos.allSatisfy({ $0.source.kind == .image }) { return "\(shown.count) photos" }
+            if videos.allSatisfy({ $0.source.kind == .video }) { return "\(shown.count) videos" }
+            return "\(shown.count) files"
+        }
+        if files.allSatisfy(TinyClip.isImage) { return "\(shown.count) photos" }
+        return "\(shown.count) videos"
     }
 
     /// What went wrong, above the reason.
@@ -28,15 +35,19 @@ extension JobModel {
     var progressText: String {
         if phase == .loading { return "Reading…" }
         if isRetrying { return "Too big, trying again smaller…" }
-        var text = videos.count > 1 ? "Converting \(currentIndex + 1) of \(videos.count)" : "Converting"
+        let verb = mediaKind == .image ? "Compressing" : "Converting"
+        var text = videos.count > 1 ? "\(verb) \(currentIndex + 1) of \(videos.count)" : verb
         if let destination {
-            let isPreset = Destination.presets.values.contains(destination)
+            let isPreset = Destination.allPresets.values.contains(destination)
             text += isPreset ? " for \(destination.name)" : " to fit \(destination.name)"
         }
         return "\(text), \(Int(progress * 100))%"
     }
 
     var copiedText: String {
+        if !hasTemporaryResults, !usedOriginals {
+            return isOnClipboard ? "Saved next to file and copied." : "Saved next to file."
+        }
         if !isOnClipboard { return "Something else is on the clipboard now." }
         if usedOriginals { return results.count == 1 ? "Already fits. Original copied." : "Already fit. Originals copied." }
         return "Copied. Press ⌘V to paste."
@@ -58,12 +69,23 @@ extension Forecast {
         }
     }
 
-    /// "720p, soft"
-    var summary: String { alreadyFits ? "Already fits" : "\(resolutionName(shortSide)), \(opinion)" }
+    /// "720p, soft" for videos; "2048×2048, good" for photos.
+    var summary: String {
+        if alreadyFits { return "Already fits" }
+        if mediaKind == .image { return "\(width)×\(height), \(opinion)" }
+        return "\(resolutionName(shortSide)), \(opinion)"
+    }
 
     /// One line about what to expect.
     func advice(for destination: Destination) -> String {
         if alreadyFits { return "Small enough already. TinyClip copies the original." }
+        if mediaKind == .image {
+            switch verdict {
+            case .good: return "Should look close to the original."
+            case .soft: return "Fine detail will be slightly softer."
+            case .poor, .unusable: return "\(sizeText(destination.limitBytes)) is very small for an image this size."
+            }
+        }
         switch verdict {
         case .good: return "Should look close to the original."
         case .soft: return "Small text and fine detail will be softer."
@@ -87,6 +109,7 @@ func summary(of problems: [JobModel.Problem]) -> String {
 }
 
 func sizeText(_ bytes: Int64) -> String {
+    if bytes < 1_000_000 { return "\(min(999, max(1, Int((Double(bytes) / 1_000).rounded())))) KB" }
     let megabytes = Double(bytes) / 1_000_000
     return megabytes >= 1000 ? "\(formatNumber(megabytes / 1000)) GB" : "\(formatNumber(megabytes)) MB"
 }
@@ -108,7 +131,7 @@ func explain(_ error: Error) -> String {
              (AVFoundationErrorDomain, AVError.diskFull.rawValue):
             return "The disk is full. Free up some space, then try again."
         case (NSCocoaErrorDomain, NSFileWriteNoPermissionError), (NSCocoaErrorDomain, NSFileWriteVolumeReadOnlyError):
-            return "TinyClip can't save in this folder. Move the video somewhere else, then try again."
+            return "TinyClip can't save in this folder. Move the file somewhere else, then try again."
         case (NSCocoaErrorDomain, NSFileReadNoPermissionError), (NSPOSIXErrorDomain, Int(EACCES)), (NSPOSIXErrorDomain, Int(EPERM)):
             return "TinyClip isn't allowed to read this file. Move it to another folder, then try again."
         case (NSCocoaErrorDomain, NSFileNoSuchFileError), (NSCocoaErrorDomain, NSFileReadNoSuchFileError):
@@ -117,5 +140,5 @@ func explain(_ error: Error) -> String {
             next = error.userInfo[NSUnderlyingErrorKey] as? NSError
         }
     }
-    return "macOS couldn't process this video. Try again, or open it in QuickTime Player to check that it plays."
+    return "macOS couldn't process this file. Try again, or open it in Preview or QuickTime Player."
 }

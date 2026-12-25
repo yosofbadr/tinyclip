@@ -24,8 +24,13 @@ export function helperPath(tinyclip: Application): string {
   return join(tinyclip.path, "Contents/Helpers/tinyclip");
 }
 
-export async function convert(tinyclip: Application, selection: Selection, target: Target): Promise<void> {
-  await open(convertURL(selection.videos, target), tinyclip);
+export async function convert(
+  tinyclip: Application,
+  selection: Selection,
+  target: Target,
+  options?: { keep?: boolean },
+): Promise<void> {
+  await open(convertURL(selection.videos, target, options), tinyclip);
   await showHUD(describeHandOff(selection, target), closing);
 }
 

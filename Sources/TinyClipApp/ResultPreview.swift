@@ -81,11 +81,16 @@ final class ResultPreview {
     private func load(_ subject: Subject) async throws {
         let second = subject.source.duration / 2
         let full = CGSize(width: subject.source.width, height: subject.source.height)
-        // A video with fewer pixels than that gives a smaller piece of the same shape.
+        // A picture with fewer pixels than that gives a smaller piece of the same shape.
         let pixels = min(scale, full.width / Self.size.width, full.height / Self.size.height)
-        let piece = CGSize(width: (Self.size.width * pixels).rounded(), height: (Self.size.height * pixels).rounded())
+        let piece = CGSize(width: max(1, (Self.size.width * pixels).rounded()),
+                           height: max(1, (Self.size.height * pixels).rounded()))
         if original == nil {
-            let frame = try await Self.frame(of: subject.url, at: second)
+            let frame: CGImage = if subject.source.kind == .image {
+                try TinyClip.imageFrame(of: subject.url)
+            } else {
+                try await Self.frame(of: subject.url, at: second)
+            }
             try Task.checkCancellation()
             original = try middle(of: frame, shownAt: full, size: piece)
         }

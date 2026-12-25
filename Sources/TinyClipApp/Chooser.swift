@@ -15,7 +15,7 @@ struct Chooser: View {
 
     private static func length(of count: Int, _ side: CGFloat) -> CGFloat { CGFloat(count) * (side + gap) - gap }
 
-    let model: JobModel
+    @Bindable var model: JobModel
 
     var body: some View {
         if !model.problems.isEmpty { Problems(problems: model.problems) }
@@ -25,17 +25,25 @@ struct Chooser: View {
             HStack(spacing: 24) {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.tile.width), spacing: Self.gap), count: Self.columns),
                           spacing: Self.gap) {
-                    ForEach(JobModel.choices, id: \.self) { Tile(model: model, choice: $0) }
+                    ForEach(model.choices, id: \.self) { Tile(model: model, choice: $0) }
                 }
                 .frame(width: Self.grid.width)
                 .disabled(model.phase != .choosing)
                 VStack(alignment: .trailing, spacing: 12) {
                     PreviewPane(model: model)
-                    Button(action: model.convertSelection) { Text(model.convertTitle).frame(minWidth: 104) }
-                        .controlSize(.large)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(model.phase != .choosing || model.destination(for: model.selection) == nil)
+                    HStack(spacing: 12) {
+                        Toggle("Save next to file", isOn: $model.keepsFiles)
+                            .toggleStyle(.checkbox)
+                            .disabled(model.phase != .choosing)
+                            .help("Create the compressed file right next to the original")
+                        Spacer(minLength: 0)
+                        Button(action: model.convertSelection) { Text(model.convertTitle).frame(minWidth: 104) }
+                            .controlSize(.large)
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(model.phase != .choosing || model.destination(for: model.selection) == nil)
+                    }
                 }
+                .frame(width: PreviewPane.width)
             }
             .frame(height: Self.grid.height)
         }
@@ -91,7 +99,7 @@ private struct Tile: View {
         }
     }
 
-    private var name: String { Destination.presets[choice]?.name ?? "Custom size" }
+    private var name: String { Destination.preset(id: choice, for: model.mediaKind)?.name ?? "Custom size" }
 }
 
 private struct Warning: View {
@@ -135,12 +143,18 @@ private struct CustomSize: View {
                 .onKeyPress(.leftArrow) { isAtStart ? move(.left) : .ignored }
             Text("MB").allowsHitTesting(false).accessibilityHidden(true)
         }
-        .onAppear { text = model.customMegabytes.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }
+        .onAppear { syncText() }
         .onChange(of: text) {
             model.customMegabytes = megabytes(from: text, decimalSeparator: Locale.current.decimalSeparator ?? ".") ?? 0
         }
+        .onChange(of: model.customMegabytes) { if !isFocused { syncText() } }
         .onChange(of: isFocused) { if isFocused { model.selection = JobModel.custom } }
         .onChange(of: model.selection) { isFocused = model.selection == JobModel.custom }
+    }
+
+    private func syncText() {
+        let formatted = model.customMegabytes.formatted(.number.grouping(.never).precision(.fractionLength(0...2)))
+        if text != formatted { text = formatted }
     }
 
     /// Arriving with the arrow keys selects all of the number, so the left arrow can leave again.

@@ -14,7 +14,15 @@ struct RequestTests {
         ("tinyclip://convert?max=0.1&file=/a.mov", .convert([file("/a.mov")], Destination(megabytes: 0.1))),
         ("tinyclip://convert?file=/a.mov&max=1000000", .convert([file("/a.mov")], Destination(megabytes: 1_000_000))),
         ("TINYCLIP://Convert/?file=/a.mov&for=email", .convert([file("/a.mov")], Destination.presets["email"]!)),
+        ("tinyclip://convert?file=/a.png&for=github-profile",
+         .convert([file("/a.png")], Destination.imagePresets["github-profile"]!)),
+        ("tinyclip://convert?file=/a.mov&for=discord&keep=true",
+         .convert([file("/a.mov")], Destination.presets["discord"]!, keep: true)),
+        ("tinyclip://convert?file=/a.mov&max=5&keep=false",
+         .convert([file("/a.mov")], Destination(megabytes: 5), keep: false)),
         ("tinyclip://open?file=/a.mov&file=/b.mov", .open([file("/a.mov"), file("/b.mov")])),
+        ("tinyclip://quick?file=/a.png&file=/b.mov", .quick([file("/a.png"), file("/b.mov")])),
+        ("tinyclip://quick?file=/a.png&keep=true", .quick([file("/a.png")], keep: true)),
     ]
 
     static let bad = [
@@ -34,7 +42,12 @@ struct RequestTests {
         "tinyclip://convert?file=/a.mov&max=1000001", "tinyclip://convert?file=/a.mov&max=-5", "tinyclip://convert?file=/a.mov&max=1,5",
         "tinyclip://convert?file=/a.mov&max=1e3", "tinyclip://convert?file=/a.mov&max=nan", "tinyclip://convert?file=/a.mov&max=inf",
         "tinyclip://convert?file=/a.mov&max=5MB", "tinyclip://convert?file=/a.mov&max=1.2.3",
-        // Anything else
+        // Keep flag & anything else
+        "tinyclip://convert?file=/a.mov&for=email&keep=yes",
+        "tinyclip://convert?file=/a.mov&for=email&keep=true&keep=false",
+        "tinyclip://open?file=/a.mov&keep=true",
+        "tinyclip://quick",
+        "tinyclip://quick?file=/a.png&for=github-profile",
         "tinyclip://convert?file=/a.mov&for=email&quality=high",
     ]
 

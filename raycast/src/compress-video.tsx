@@ -154,6 +154,12 @@ export default function CompressVideo() {
                   await convert(tinyclip, sendable, target);
                 })
               }
+              onConvertAndKeep={() =>
+                handOff(async () => {
+                  await LocalStorage.setItem(lastUsedKey, targetKey(target));
+                  await convert(tinyclip, sendable, target, { keep: true });
+                })
+              }
               onOpen={() => handOff(() => openChooser(tinyclip, sendable))}
             />
           ))}
@@ -179,6 +185,7 @@ function TargetItem(props: {
   /** Several videos share this row, and each gets the limit to itself. */
   isShared: boolean;
   onConvert: () => void;
+  onConvertAndKeep: () => void;
   onOpen: () => void;
 }) {
   const { target, forecast, isShared } = props;
@@ -192,6 +199,7 @@ function TargetItem(props: {
       actions={
         <ActionPanel>
           <Action title="Compress" icon={Icon.Clipboard} onAction={props.onConvert} />
+          <Action title="Compress and Save Next to File" icon={Icon.Folder} onAction={props.onConvertAndKeep} />
           <Action title="Open in TinyClip" icon={Icon.AppWindow} onAction={props.onOpen} />
         </ActionPanel>
       }

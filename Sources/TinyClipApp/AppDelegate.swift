@@ -29,16 +29,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         TemporaryStore().deleteExpired(after: UserDefaults.standard.temporaryLifetime)
     }
 
-    /// The Finder right-click item. The name must match NSMessage in Info.plist.
+    /// The Finder right-click item that opens the chooser. The name must match NSMessage in Info.plist.
     @objc func compressVideo(_ pasteboard: NSPasteboard, userData: String,
                             error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        let urls = serviceURLs(from: pasteboard)
         guard !urls.isEmpty else {
-            error.pointee = "No video was selected."
+            error.pointee = "No video or photo was selected."
             return
         }
         windows.open(urls)
+    }
+
+    /// The Finder right-click item that converts immediately without opening the chooser.
+    /// The name must match NSMessage in Info.plist.
+    @objc func quickCompress(_ pasteboard: NSPasteboard, userData: String,
+                             error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        let urls = serviceURLs(from: pasteboard)
+        guard !urls.isEmpty else {
+            error.pointee = "No video or photo was selected."
+            return
+        }
+        windows.quickConvert(urls)
+    }
+
+    private func serviceURLs(from pasteboard: NSPasteboard) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        return pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
     }
 
     /// Dropped files arrive here, and so do `tinyclip://` links.
@@ -73,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func openWebsite() { NSWorkspace.shared.open(URL(string: "https://github.com/yosofbadr/tinyclip")!) }
 
     @objc func convertForChoice(_ item: NSMenuItem) {
-        guard let (model, destination) = target(of: item) else { return }
+        guard let (model, _, destination) = target(of: item) else { return }
         // Choosing it a second time means yes.
         let isConfirmed = model.destination(for: model.selection) == destination || !model.needsConfirmation(for: destination)
         model.select(destination)
@@ -81,13 +97,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(convertForChoice(_:)) || target(of: item) != nil
+        guard item.action == #selector(convertForChoice(_:)) else { return true }
+        guard let (_, choice, destination) = target(of: item) else {
+            if let defaultChoice = item.representedObject as? String {
+                item.title = Destination.presets[defaultChoice].map { "For \($0.name)" } ?? "Custom Size"
+            }
+            return false
+        }
+        item.title = choice == JobModel.custom ? "Custom Size" : "For \(destination.name)"
+        return true
     }
 
     /// The front window's job and the destination this item stands for, if it can start now.
-    private func target(of item: NSMenuItem) -> (JobModel, Destination)? {
-        guard let model = (NSApp.keyWindow as? JobWindow)?.model, model.phase == .choosing,
-              let choice = item.representedObject as? String, let destination = model.destination(for: choice) else { return nil }
-        return (model, destination)
+    private func target(of item: NSMenuItem) -> (JobModel, String, Destination)? {
+        guard let model = (NSApp.keyWindow as? JobWindow)?.model, model.phase == .choosing else { return nil }
+        let choice: String
+        if model.choices.indices.contains(item.tag) {
+            choice = model.choices[item.tag]
+        } else if let given = item.representedObject as? String {
+            choice = given
+        } else {
+            return nil
+        }
+        guard let destination = model.destination(for: choice) else { return nil }
+        return (model, choice, destination)
     }
 }

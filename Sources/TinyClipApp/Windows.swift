@@ -49,7 +49,8 @@ final class Windows: NSObject, NSWindowDelegate {
         do {
             switch try Request(link) {
             case .open(let files): open(files)
-            case .convert(let files, let destination): convertQuietly(files, for: destination)
+            case .quick(let files, let keep): quickConvert(files, keep: keep)
+            case .convert(let files, let destination, let keep): convertQuietly(files, for: destination, keep: keep)
             }
         } catch {
             let model = makeModel()
@@ -97,9 +98,28 @@ final class Windows: NSObject, NSWindowDelegate {
         show(window)
     }
 
-    /// Converts with only a panel to show for it.
-    private func convertQuietly(_ files: [URL], for destination: Destination) {
+    /// Converts immediately using the Quick Compress target, with only a floating panel to show for it.
+    func quickConvert(_ files: [URL], keep: Bool? = nil) {
         let model = makeModel()
+        if let keep { model.keepsFiles = keep }
+        let panel = addPanel(for: model)
+        model.load(files) { [weak self] in
+            guard let self else { return }
+            let destination = self.defaults.quickDestination(for: model.mediaKind)
+            model.select(destination)
+            if model.needsConfirmation(for: destination) {
+                self.moveToWindow(panel)
+            } else {
+                model.convert(for: destination)
+            }
+        }
+        show(panel)
+    }
+
+    /// Converts with only a panel to show for it.
+    private func convertQuietly(_ files: [URL], for destination: Destination, keep: Bool? = nil) {
+        let model = makeModel()
+        if let keep { model.keepsFiles = keep }
         let panel = addPanel(for: model)
         model.load(files) { [weak self] in
             model.select(destination)
