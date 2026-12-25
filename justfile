@@ -1,6 +1,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 clips := "/tmp/tinyclip-clips"
+version := `plutil -extract CFBundleShortVersionString raw App/Info.plist`
 
 # List the commands
 default:
@@ -18,6 +19,14 @@ dev:
 # Build the app and put it in ~/Applications
 install:
     scripts/build-app.sh --install
+
+# Pack the app into dist/, the files a release carries
+dist:
+    scripts/build-app.sh
+    codesign --verify --deep --strict build/TinyClip.app
+    rm -rf dist && mkdir dist
+    ditto -c -k --keepParent build/TinyClip.app dist/TinyClip-{{version}}.zip
+    cd dist && shasum -a 256 * > SHA256SUMS
 
 # Run every check CI runs
 check:
