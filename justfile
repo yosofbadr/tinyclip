@@ -25,7 +25,7 @@ dist:
     scripts/build-app.sh
     codesign --verify --deep --strict build/TinyClip.app
     rm -rf dist && mkdir dist
-    ditto -c -k --keepParent build/TinyClip.app dist/TinyClip-{{version}}.zip
+    ditto -c -k --norsrc --keepParent build/TinyClip.app dist/TinyClip-{{version}}.zip
     cd dist && shasum -a 256 * > SHA256SUMS
 
 # Run every check CI runs

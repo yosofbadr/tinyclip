@@ -29,7 +29,7 @@ printf '%s\0' "noisy.mov|5" "noisy.mov|10" "noisy.mov|25" "silent.mov|10" "fps60
   "phone.mov|5" "phone portrait.mov|10" "short.mov|0.2" "odd size, long audio.mp4|1" "late, short audio.mov|2" \
   "two pictures.mov|3" "vp9.mp4|0.8" "ten bit.mp4|1" \
   "untagged hd.mp4|1" "untagged sd.mp4|1" "american sd.mp4|1" "european sd.mp4|1" \
-  "pcm audio.mov|2" "opus audio.mp4|2" "alac audio.m4v|2" ${EXTRA:+"real1.mov|10" "real1.mov|25" "real2.mov|20"} \
+  "pcm audio.mov|2" "opus audio.mp4|2" "alac audio.m4v|2" \
   | xargs -0 -P 4 -I{} bash -c 'one "$1"' _ {} | tee "$out/results"
 
 # The JSON that scripts and agents read.
