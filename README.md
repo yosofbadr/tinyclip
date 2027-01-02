@@ -29,7 +29,7 @@ Or install manually from [Releases](https://github.com/yosofbadr/tinyclip/releas
 1. Download and unzip the app, then move TinyClip to your Applications folder.
 2. For the command, link it into a folder on your `PATH`: `ln -s /Applications/TinyClip.app/Contents/Helpers/tinyclip ~/.local/bin/tinyclip`
 
-Open TinyClip once to add it to Finder's right-click menu. It isn't notarised yet, so macOS stops it the first time. Allow it under System Settings → Privacy & Security.
+Open TinyClip once to add it to Finder's right-click menu. Signed and notarised by Apple (Why Bee Labs Limited).
 
 ```sh
 tinyclip video.mov --for discord
