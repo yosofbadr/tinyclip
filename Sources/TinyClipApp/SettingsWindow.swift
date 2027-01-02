@@ -5,6 +5,7 @@ struct SettingsView: View {
     var pulse: AppPulse = .shared
     var showWelcome: () -> Void = {}
     var showFeedback: (() -> Void)? = nil
+    var checkForUpdates: (() -> Void)? = nil
     @AppStorage(PreferenceKey.keepsFiles) private var keepsFiles = false
     @AppStorage(PreferenceKey.lifetime) private var lifetime = Lifetime.day
     @State private var isShowingFeedback = false
@@ -31,6 +32,11 @@ struct SettingsView: View {
                 }
             }
             Section {
+                if let checkForUpdates {
+                    LabeledContent("Updates") {
+                        Button("Check for Updates…", action: checkForUpdates)
+                    }
+                }
                 LabeledContent("Ways to use TinyClip") {
                     Button("Show Welcome", action: showWelcome)
                 }

@@ -21,17 +21,20 @@ final class Windows: NSObject, NSWindowDelegate {
     private let pasteboard: NSPasteboard
     private let store: TemporaryStore
     private let pulse: AppPulse
+    private let checkForUpdates: (@MainActor () -> Void)?
     /// Tests turn this off so nothing appears on the screen.
     private let isOnScreen: Bool
     private let quit: @MainActor () -> Void
 
     init(defaults: UserDefaults = .standard, pasteboard: NSPasteboard = .general, store: TemporaryStore = TemporaryStore(),
-         pulse: AppPulse = .shared, isOnScreen: Bool = true, quit: @escaping @MainActor () -> Void = Windows.terminate) {
+         pulse: AppPulse = .shared, isOnScreen: Bool = true, checkForUpdates: (@MainActor () -> Void)? = nil,
+         quit: @escaping @MainActor () -> Void = Windows.terminate) {
         self.defaults = defaults
         self.pasteboard = pasteboard
         self.store = store
         self.pulse = pulse
         self.isOnScreen = isOnScreen
+        self.checkForUpdates = checkForUpdates
         self.quit = quit
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(arrangePanels),
@@ -97,7 +100,8 @@ final class Windows: NSObject, NSWindowDelegate {
             store: store,
             pulse: pulse,
             showWelcome: { [weak self] in self?.openWelcome() },
-            showFeedback: { [weak self] in self?.openFeedback() }
+            showFeedback: { [weak self] in self?.openFeedback() },
+            checkForUpdates: checkForUpdates
         ).defaultAppStorage(defaults)
         let window = settings ?? AppWindow(title: "TinyClip Settings", content: content)
         window.delegate = self

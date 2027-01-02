@@ -10,6 +10,8 @@
 	<key>CFBundleShortVersionString</key><string>1.0.1</string>
 	<key>CFBundleVersion</key><string>2</string>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>SUFeedURL</key><string>https://ping.yosofbadr.com/appcast/tinyclip.xml</string>
+	<key>SUPublicEDKey</key><string>60z0i1uWYj9qYIkWvTTQ1ZqOCU6NN3WHux8/sfnsaCs=</string>
 	<!-- No Dock icon until there is a window, so a job started by a link stays out of the way. -->
 	<key>LSUIElement</key><true/>
 	<key>LSApplicationCategoryType</key><string>public.app-category.video</string>

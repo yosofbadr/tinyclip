@@ -6,11 +6,31 @@ cd "$(dirname "$0")/.."
 swift build -c release
 app=build/TinyClip.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Helpers" "$app/Contents/Resources"
 cp App/Info.plist "$app/Contents/Info.plist"
 cp .build/release/TinyClipApp "$app/Contents/MacOS/TinyClip"
 # The command-line helper. The Raycast extension calls it for forecasts.
 cp .build/release/tinyclip "$app/Contents/Helpers/tinyclip"
+
+sparkle_src=""
+for candidate in \
+  .build/release/Sparkle.framework \
+  .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework; do
+  if [ -d "$candidate" ]; then
+    sparkle_src="$candidate"
+    break
+  fi
+done
+if [ -z "$sparkle_src" ]; then
+  echo "Sparkle.framework not found in .build/release or .build/artifacts." >&2
+  exit 1
+fi
+ditto "$sparkle_src" "$app/Contents/Frameworks/Sparkle.framework"
+
+if ! otool -l "$app/Contents/MacOS/TinyClip" | awk '/LC_RPATH/{f=1;next} f && /path /{print $2; f=0}' | grep -Fxq '@executable_path/../Frameworks'; then
+  install_name_tool -add_rpath '@executable_path/../Frameworks' "$app/Contents/MacOS/TinyClip"
+fi
+
 if [ ! -f App/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset
   iconutil -c icns build/AppIcon.iconset -o App/AppIcon.icns
@@ -33,11 +53,21 @@ else
 fi
 
 sign_identity="${APPLE_SIGN_IDENTITY:--}"
+sparkle_fw="$app/Contents/Frameworks/Sparkle.framework"
+sparkle_ver="$sparkle_fw/Versions/B"
 if [ "$sign_identity" = "-" ]; then
   codesign --force --sign - "$app/Contents/Helpers/tinyclip"
   codesign --force --sign - "$app"
+  codesign --verify --deep --strict "$app"
 else
-  for nested_dir in "$app/Contents/Frameworks" "$app/Contents/PlugIns" "$app/Contents/XPCServices" "$app/Contents/Library" "$app/Contents/Helpers"; do
+  # Sign Sparkle in strict inside-out order before signing the outer app bundle.
+  codesign --force --options runtime --timestamp --sign "$sign_identity" "$sparkle_ver/XPCServices/Installer.xpc"
+  codesign --force --options runtime --timestamp --sign "$sign_identity" "$sparkle_ver/XPCServices/Downloader.xpc"
+  codesign --force --options runtime --timestamp --sign "$sign_identity" "$sparkle_ver/Updater.app"
+  codesign --force --options runtime --timestamp --sign "$sign_identity" "$sparkle_ver/Autoupdate"
+  codesign --force --options runtime --timestamp --sign "$sign_identity" "$sparkle_fw"
+
+  for nested_dir in "$app/Contents/PlugIns" "$app/Contents/XPCServices" "$app/Contents/Library" "$app/Contents/Helpers"; do
     [ -d "$nested_dir" ] || continue
     while IFS= read -r -d '' item; do
       codesign --force --options runtime --timestamp --sign "$sign_identity" "$item"

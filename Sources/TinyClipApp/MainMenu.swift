@@ -40,6 +40,7 @@ func makeMainMenu(target: AppDelegate) -> NSMenu {
     main.items = [
         menu("TinyClip", [
             item("About TinyClip", #selector(AppDelegate.openAbout)),
+            item("Check for Updates…", #selector(AppDelegate.checkForUpdates)),
             .separator(),
             item("Settings…", #selector(AppDelegate.openSettings), ","),
             .separator(),

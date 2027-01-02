@@ -1,16 +1,35 @@
 import AppKit
+import Sparkle
 import TinyClipCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     let pulse: AppPulse
     let windows: Windows
+    let updaterController: SPUStandardUpdaterController?
 
-    init(pulse: AppPulse = .shared) {
+    init(pulse: AppPulse = .shared, startUpdater: Bool? = nil) {
         self.pulse = pulse
+        let shouldStart = startUpdater ?? Self.shouldStartUpdater
+        let updaterController = shouldStart
+            ? SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+            : nil
+        self.updaterController = updaterController
         // End-to-end tests pass `-pasteboardName` so they don't replace the real clipboard.
         let pasteboard = UserDefaults.standard.string(forKey: "pasteboardName").map { NSPasteboard(name: .init($0)) }
-        windows = Windows(pasteboard: pasteboard ?? .general, pulse: pulse)
+        windows = Windows(
+            pasteboard: pasteboard ?? .general,
+            pulse: pulse,
+            checkForUpdates: updaterController.map { controller in { controller.checkForUpdates(nil) } }
+        )
+    }
+
+    private static var shouldStartUpdater: Bool {
+        let env = ProcessInfo.processInfo.environment
+        if env["XCTestConfigurationFilePath"] != nil || env["SWIFT_TESTING_ENABLED"] != nil {
+            return false
+        }
+        return Bundle.main.bundleURL.pathExtension == "app"
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -74,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func openWelcome() { windows.openWelcome() }
     @objc func openFeedback() { windows.openFeedback() }
     @objc func openAbout() { showAboutPanel() }
+    @objc func checkForUpdates() { updaterController?.checkForUpdates(nil) }
     @objc func openWebsite() { NSWorkspace.shared.open(URL(string: "https://github.com/yosofbadr/tinyclip")!) }
 
     @objc func convertForChoice(_ item: NSMenuItem) {
@@ -85,7 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(convertForChoice(_:)) || target(of: item) != nil
+        if item.action == #selector(checkForUpdates) {
+            return updaterController?.updater.canCheckForUpdates ?? false
+        }
+        return item.action != #selector(convertForChoice(_:)) || target(of: item) != nil
     }
 
     /// The front window's job and the destination this item stands for, if it can start now.

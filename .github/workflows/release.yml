@@ -81,16 +81,31 @@ jobs:
             chmod 600 "$notary_key"
             echo "APPLE_NOTARY_KEY_PATH=$notary_key" >> "$GITHUB_ENV"
           fi
+      - name: Set up Sparkle signing tool
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            echo "SPARKLE_PRIVATE_KEY is unset; skipping Sparkle appcast signing."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/sparkle"
+          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/2.11.2/Sparkle-2.11.2.tar.xz" \
+            -o "$RUNNER_TEMP/sparkle/Sparkle-2.11.2.tar.xz"
+          tar -xf "$RUNNER_TEMP/sparkle/Sparkle-2.11.2.tar.xz" -C "$RUNNER_TEMP/sparkle" ./bin/sign_update
+          chmod +x "$RUNNER_TEMP/sparkle/bin/sign_update"
+          echo "SPARKLE_SIGN_UPDATE=$RUNNER_TEMP/sparkle/bin/sign_update" >> "$GITHUB_ENV"
       - name: Build, sign, and package release
         run: just dist
         env:
           APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
           APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
       - name: Clean up Apple signing credentials
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/build.keychain-db" "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/AuthKey.p8"
+          rm -rf "$RUNNER_TEMP/build.keychain-db" "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/sparkle"
       - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
