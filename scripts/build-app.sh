@@ -32,8 +32,29 @@ else
   echo "Built without the Shortcuts action. It needs Xcode 27 or later." >&2
 fi
 
-codesign --force --sign - "$app/Contents/Helpers/tinyclip"
-codesign --force --sign - "$app"
+sign_identity="${APPLE_SIGN_IDENTITY:--}"
+if [ "$sign_identity" = "-" ]; then
+  codesign --force --sign - "$app/Contents/Helpers/tinyclip"
+  codesign --force --sign - "$app"
+else
+  for nested_dir in "$app/Contents/Frameworks" "$app/Contents/PlugIns" "$app/Contents/XPCServices" "$app/Contents/Library" "$app/Contents/Helpers"; do
+    [ -d "$nested_dir" ] || continue
+    while IFS= read -r -d '' item; do
+      codesign --force --options runtime --timestamp --sign "$sign_identity" "$item"
+    done < <(find "$nested_dir" -depth ! -type l \( -name '*.dylib' -o -name '*.framework' -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' -o \( -type f -perm +111 \) \) -print0)
+  done
+
+  app_sign_args=(--force --options runtime --timestamp --sign "$sign_identity")
+  if [ -f App/TinyClip.entitlements ]; then
+    app_sign_args+=(--entitlements App/TinyClip.entitlements)
+  elif [ -f App/entitlements.plist ]; then
+    app_sign_args+=(--entitlements App/entitlements.plist)
+  else
+    app_sign_args+=(--preserve-metadata=entitlements)
+  fi
+  codesign "${app_sign_args[@]}" "$app"
+  codesign --verify --deep --strict --verbose=2 "$app"
+fi
 echo "Built $app"
 if [ "${1:-}" = "--install" ]; then
   if pgrep -xq TinyClip; then echo "Quit TinyClip first, then run this again." >&2; exit 1; fi
