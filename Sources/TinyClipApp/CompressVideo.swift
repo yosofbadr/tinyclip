@@ -26,19 +26,55 @@ struct CompressVideo: AppIntent {
     }
 
     /// The new file goes in the app's own folder, and is deleted later like any other copy.
-    func compress(in store: TemporaryStore = TemporaryStore()) async throws -> IntentFile {
+    func compress(in store: TemporaryStore = TemporaryStore(), pulse: AppPulse = .shared) async throws -> IntentFile {
         let destination = megabytes.map(Destination.init(megabytes:)) ?? destination.destination
+        let preset = Telemetry.preset(for: destination)
+        let inputExt = Telemetry.inputExtension(forFilename: video.filename)
         let received = FileManager.default.temporaryDirectory.appending(path: "tinyclip-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: received) }
+        pulse.track("compress_started", properties: [
+            "preset": preset,
+            "input_ext": inputExt,
+        ])
         do {
             let url = try video.fileURL ?? save(video, in: received)
             let source = try await TinyClip.inspect(url)
-            if TinyClip.alreadyFits(source, limitBytes: destination.limitBytes) { return video }
+            let forecastVerdict = TinyClip.forecast([source], limitBytes: destination.limitBytes)?.verdict
+            if TinyClip.alreadyFits(source, limitBytes: destination.limitBytes) {
+                pulse.track("compress_succeeded", properties: [
+                    "preset": preset,
+                    "input_ext": inputExt,
+                    "quality_warning": "false",
+                ])
+                return video
+            }
             try store.create()
-            return IntentFile(fileURL: try await TinyClip.convert(url, source: source, destination: destination, in: store.folder).url)
+            let result = try await TinyClip.convert(url, source: source, destination: destination, in: store.folder)
+            let hadQualityWarning = Telemetry.hasQualityWarning(forecast: forecastVerdict, result: result.plan.verdict)
+            pulse.track("compress_succeeded", properties: [
+                "preset": preset,
+                "input_ext": inputExt,
+                "quality_warning": hadQualityWarning ? "true" : "false",
+            ])
+            return IntentFile(fileURL: result.url)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            let errorKind = Telemetry.errorKind(for: error)
+            pulse.track("compress_failed", properties: [
+                "preset": preset,
+                "input_ext": inputExt,
+                "error_kind": errorKind,
+            ])
+            pulse.captureError(
+                Telemetry.sanitizedError(error),
+                context: "compress",
+                properties: [
+                    "preset": preset,
+                    "input_ext": inputExt,
+                    "error_kind": errorKind,
+                ]
+            )
             throw ActionError(message: "Can't shrink \(video.filename). \(explain(error))")
         }
     }

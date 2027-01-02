@@ -44,6 +44,7 @@ final class JobModel {
     private var unreadable: [Problem] = []
     private var failures: [Problem] = []
     var problems: [Problem] { unreadable + failures }
+    private(set) var lastFailureSummary: String?
 
     /// The tile that Return converts for.
     var selection: String { didSet { updatePreview() } }
@@ -62,6 +63,7 @@ final class JobModel {
     var isDragging = false
 
     @ObservationIgnored var phaseChanged: (JobModel) -> Void = { _ in }
+    @ObservationIgnored let pulse: AppPulse
 
     private let defaults: UserDefaults
     private let store: TemporaryStore
@@ -72,11 +74,13 @@ final class JobModel {
     private var task: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard, pasteboard: NSPasteboard = .general,
-         store: TemporaryStore = TemporaryStore(), preview: ResultPreview? = nil) {
+         store: TemporaryStore = TemporaryStore(), preview: ResultPreview? = nil,
+         pulse: AppPulse = .shared) {
         self.defaults = defaults
         self.pasteboard = pasteboard
         self.store = store
         self.preview = preview ?? ResultPreview()
+        self.pulse = pulse
         customMegabytes = defaults.customMegabytes > 0 ? defaults.customMegabytes : 25
         selection = defaults.lastChoice.flatMap { Self.choices.contains($0) ? $0 : nil } ?? Self.choices[0]
     }
@@ -93,6 +97,7 @@ final class JobModel {
         results = []
         unreadable = []
         failures = []
+        lastFailureSummary = nil
         phase = .loading
         task = Task {
             for url in urls {
@@ -103,7 +108,9 @@ final class JobModel {
                     videos.append(Video(url: url, source: source, thumbnail: thumbnail))
                 } catch {
                     if Task.isCancelled { return }
+                    let inputExt = Telemetry.inputExtension(for: url)
                     unreadable.append(Problem(name: url.lastPathComponent, reason: explain(error)))
+                    lastFailureSummary = Telemetry.failureSummary(stage: "inspect", inputExt: inputExt, error: error)
                 }
             }
             guard !videos.isEmpty else {
@@ -116,7 +123,22 @@ final class JobModel {
     }
 
     /// Shows a problem that isn't about a video, such as a link that makes no sense.
-    func fail(_ message: String) { phase = .failed(message) }
+    func fail(_ message: String) {
+        lastFailureSummary = "link — \(AppPulse.sanitize(message, preserveNewlines: false))"
+        phase = .failed(message)
+    }
+
+    func errorReportContext(fallback: String? = nil) -> String {
+        if let lastFailureSummary, !lastFailureSummary.isEmpty { return lastFailureSummary }
+        if !problems.isEmpty {
+            return Array(Set(problems.map(\.reason))).sorted().joined(separator: "; ")
+        }
+        if let fallback {
+            let cleaned = AppPulse.sanitize(fallback, preserveNewlines: false)
+            if !cleaned.isEmpty { return cleaned }
+        }
+        return "TinyClip error"
+    }
 
     /// The destination a tile stands for, or nil while the custom size isn't usable.
     func destination(for choice: String) -> Destination? {
@@ -185,18 +207,28 @@ final class JobModel {
         originals = []
         resultBytes = 0
         failures = []
+        lastFailureSummary = nil
         phase = .converting
         let folder = defaults.keepsFiles ? nil : store.folder
+        let preset = Telemetry.preset(for: destination)
         task = Task {
             let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Converting video")
             defer { ProcessInfo.processInfo.endActivity(activity) }
             for (index, video) in videos.enumerated() {
                 currentIndex = index
                 isRetrying = false
+                let inputExt = Telemetry.inputExtension(for: video.url)
+                let forecastVerdict = TinyClip.forecast([video.source], limitBytes: destination.limitBytes)?.verdict
+                pulse.track("compress_started", properties: [
+                    "preset": preset,
+                    "input_ext": inputExt,
+                ])
                 do {
+                    let hadQualityWarning: Bool
                     if TinyClip.alreadyFits(video.source, limitBytes: destination.limitBytes) {
                         results.append(video.url)
                         resultBytes += video.source.bytes
+                        hadQualityWarning = false
                     } else {
                         if folder != nil { try store.create() }
                         let count = Double(videos.count)
@@ -209,13 +241,35 @@ final class JobModel {
                         })
                         results.append(result.url)
                         resultBytes += result.bytes
+                        hadQualityWarning = Telemetry.hasQualityWarning(forecast: forecastVerdict, result: result.plan.verdict)
                     }
                     originals.append(video.url)
+                    pulse.track("compress_succeeded", properties: [
+                        "preset": preset,
+                        "input_ext": inputExt,
+                        "quality_warning": hadQualityWarning ? "true" : "false",
+                    ])
                 } catch is CancellationError {
                     phase = .choosing
                     return
                 } catch {
+                    let errorKind = Telemetry.errorKind(for: error)
                     failures.append(Problem(name: video.url.lastPathComponent, reason: explain(error)))
+                    lastFailureSummary = Telemetry.failureSummary(stage: "compress", preset: preset, inputExt: inputExt, error: error)
+                    pulse.track("compress_failed", properties: [
+                        "preset": preset,
+                        "input_ext": inputExt,
+                        "error_kind": errorKind,
+                    ])
+                    pulse.captureError(
+                        Telemetry.sanitizedError(error),
+                        context: "compress",
+                        properties: [
+                            "preset": preset,
+                            "input_ext": inputExt,
+                            "error_kind": errorKind,
+                        ]
+                    )
                 }
             }
             if results.isEmpty {
@@ -237,6 +291,7 @@ final class JobModel {
 
     func startOver() {
         failures = []
+        lastFailureSummary = nil
         if videos.isEmpty {
             files = []
             unreadable = []
@@ -268,12 +323,21 @@ final class JobModel {
     func keepResults() {
         guard phase == .finished, let destination else { return }
         failures = []
+        var keptCount = 0
         for (index, file) in results.enumerated() where store.contains(file) {
             do {
                 results[index] = try TinyClip.keep(file, beside: originals[index], destination: destination)
+                keptCount += 1
             } catch {
                 failures.append(Problem(name: file.lastPathComponent, reason: explain(error)))
+                lastFailureSummary = Telemetry.failureSummary(stage: "keep", error: error)
+                pulse.captureError(Telemetry.sanitizedError(error), context: "keep")
             }
+        }
+        if keptCount > 0 {
+            pulse.track("kept_file", properties: [
+                "preset": Telemetry.preset(for: destination),
+            ])
         }
     }
 

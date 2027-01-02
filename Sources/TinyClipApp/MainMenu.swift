@@ -32,6 +32,8 @@ func makeMainMenu(target: AppDelegate) -> NSMenu {
     let help = menu("Help", [
         item("Welcome to TinyClip", #selector(AppDelegate.openWelcome)),
         item("TinyClip on GitHub", #selector(AppDelegate.openWebsite)),
+        .separator(),
+        item("Send Feedback…", #selector(AppDelegate.openFeedback)),
     ])
 
     let main = NSMenu()

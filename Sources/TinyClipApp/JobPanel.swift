@@ -12,7 +12,7 @@ final class JobPanel: NSPanel {
     lazy var isPointerInside: () -> Bool = { [unowned self] in frame.contains(NSEvent.mouseLocation) }
     private var countdown: Task<Void, Never>?
 
-    init(model: JobModel, sizeChanged: @escaping () -> Void) {
+    init(model: JobModel, sizeChanged: @escaping () -> Void, reportError: ((String) -> Void)? = nil) {
         self.model = model
         super.init(contentRect: .zero, styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -33,7 +33,7 @@ final class JobPanel: NSPanel {
         let material = NSVisualEffectView()
         material.material = .popover
         material.state = .active
-        let content = FirstClickHostingView(rootView: PanelView(model: model, close: { [weak self] in self?.dismiss() })
+        let content = FirstClickHostingView(rootView: PanelView(model: model, close: { [weak self] in self?.dismiss() }, reportError: reportError)
             .onGeometryChange(for: CGSize.self, of: \.size) { _ in
                 // This can come in the middle of layout, when the content can't be measured yet.
                 DispatchQueue.main.async(execute: sizeChanged)

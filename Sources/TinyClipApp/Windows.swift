@@ -8,6 +8,7 @@ final class Windows: NSObject, NSWindowDelegate {
     private(set) var jobs: [JobWindow] = []
     private(set) var panels: [JobPanel] = []
     private var settings: NSWindow?
+    private(set) var feedback: NSWindow?
     private(set) var welcome: NSWindow?
     /// Work from closed windows that is still cleaning up.
     private var stopping: [Task<Void, Never>] = []
@@ -19,15 +20,17 @@ final class Windows: NSObject, NSWindowDelegate {
     private let defaults: UserDefaults
     private let pasteboard: NSPasteboard
     private let store: TemporaryStore
+    private let pulse: AppPulse
     /// Tests turn this off so nothing appears on the screen.
     private let isOnScreen: Bool
     private let quit: @MainActor () -> Void
 
     init(defaults: UserDefaults = .standard, pasteboard: NSPasteboard = .general, store: TemporaryStore = TemporaryStore(),
-         isOnScreen: Bool = true, quit: @escaping @MainActor () -> Void = Windows.terminate) {
+         pulse: AppPulse = .shared, isOnScreen: Bool = true, quit: @escaping @MainActor () -> Void = Windows.terminate) {
         self.defaults = defaults
         self.pasteboard = pasteboard
         self.store = store
+        self.pulse = pulse
         self.isOnScreen = isOnScreen
         self.quit = quit
         super.init()
@@ -41,7 +44,7 @@ final class Windows: NSObject, NSWindowDelegate {
         NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
     }
 
-    var hasWindow: Bool { !jobs.isEmpty || settings != nil || welcome != nil }
+    var hasWindow: Bool { !jobs.isEmpty || settings != nil || welcome != nil || feedback != nil }
     var isIdle: Bool { !hasWindow && panels.isEmpty && actions == 0 }
 
     /// Does what a `tinyclip://` link asks, or shows why it can't.
@@ -90,10 +93,30 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 
     func openSettings() {
-        let content = SettingsView(store: store) { [weak self] in self?.openWelcome() }.defaultAppStorage(defaults)
+        let content = SettingsView(
+            store: store,
+            pulse: pulse,
+            showWelcome: { [weak self] in self?.openWelcome() },
+            showFeedback: { [weak self] in self?.openFeedback() }
+        ).defaultAppStorage(defaults)
         let window = settings ?? AppWindow(title: "TinyClip Settings", content: content)
         window.delegate = self
         settings = window
+        show(window)
+    }
+
+    func openFeedback(errorContext: String? = nil) {
+        if let existing = feedback, errorContext == nil {
+            show(existing)
+            return
+        }
+        feedback?.close()
+        let content = AppPulseFeedbackSheet(pulse: pulse, initialErrorContext: errorContext) { [weak self] in
+            self?.feedback?.close()
+        }
+        let window = AppWindow(title: errorContext == nil ? "Send Feedback" : "Report Error", content: content)
+        window.delegate = self
+        feedback = window
         show(window)
     }
 
@@ -148,6 +171,7 @@ final class Windows: NSObject, NSWindowDelegate {
         guard let window = notification.object as? NSWindow else { return }
         if window === settings { settings = nil }
         if window === welcome { welcome = nil }
+        if window === feedback { feedback = nil }
         if let model = models(in: window).first { stopping.append(Task { await model.stop() }) }
         jobs.removeAll { $0 === window }
         panels.removeAll { $0 === window }
@@ -161,7 +185,7 @@ final class Windows: NSObject, NSWindowDelegate {
         jobs.filter { $0 === window }.map(\.model) + panels.filter { $0 === window }.map(\.model)
     }
 
-    private func makeModel() -> JobModel { JobModel(defaults: defaults, pasteboard: pasteboard, store: store) }
+    private func makeModel() -> JobModel { JobModel(defaults: defaults, pasteboard: pasteboard, store: store, pulse: pulse) }
 
     private func addWindow(for model: JobModel) -> JobWindow {
         let window = JobWindow(model: model)
@@ -181,7 +205,11 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 
     private func addPanel(for model: JobModel) -> JobPanel {
-        let panel = JobPanel(model: model) { [weak self] in self?.arrangePanels() }
+        let panel = JobPanel(
+            model: model,
+            sizeChanged: { [weak self] in self?.arrangePanels() },
+            reportError: { [weak self] context in self?.openFeedback(errorContext: context) }
+        )
         panel.delegate = self
         panels.append(panel)
         model.phaseChanged = { [weak self, weak panel] model in

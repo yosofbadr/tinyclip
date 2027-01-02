@@ -4,6 +4,7 @@ import SwiftUI
 struct PanelView: View {
     let model: JobModel
     let close: () -> Void
+    var reportError: ((String) -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -27,6 +28,16 @@ struct PanelView: View {
                 case .failed(let message):
                     Text(message).font(.callout).foregroundStyle(.secondary)
                         .lineLimit(6).help(message).fixedSize(horizontal: false, vertical: true)
+                    if let reportError {
+                        HStack {
+                            Spacer(minLength: 0)
+                            Button("Report Error") {
+                                reportError(model.errorReportContext(fallback: message))
+                            }
+                            .controlSize(.small)
+                        }
+                        .padding(.top, 2)
+                    }
                 default: working
                 }
             }

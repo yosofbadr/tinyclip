@@ -127,7 +127,13 @@ private struct Finished: View {
                 Text("TinyClip deletes its copy after \(model.lifetime.name).").font(.callout).foregroundStyle(.secondary)
             }
         }
-        if !model.problems.isEmpty { Problems(problems: model.problems) }
+        if !model.problems.isEmpty {
+            HStack(alignment: .top, spacing: 8) {
+                Problems(problems: model.problems)
+                Spacer(minLength: 0)
+                FailureReportButton(model: model)
+            }
+        }
         HStack {
             ResultButtons(model: model)
             Spacer()
@@ -149,6 +155,7 @@ private struct Failed: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         HStack {
+            FailureReportButton(model: model, fallbackMessage: message)
             Spacer()
             Button("Close", action: close).keyboardShortcut(.cancelAction)
             Button(model.videos.isEmpty ? "Choose Another…" : "Back", action: tryAgain).keyboardShortcut(.defaultAction)

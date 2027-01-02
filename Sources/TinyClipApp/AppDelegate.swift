@@ -3,12 +3,14 @@ import TinyClipCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    let pulse: AppPulse
     let windows: Windows
 
-    override init() {
+    init(pulse: AppPulse = .shared) {
+        self.pulse = pulse
         // End-to-end tests pass `-pasteboardName` so they don't replace the real clipboard.
         let pasteboard = UserDefaults.standard.string(forKey: "pasteboardName").map { NSPasteboard(name: .init($0)) }
-        windows = Windows(pasteboard: pasteboard ?? .general)
+        windows = Windows(pasteboard: pasteboard ?? .general, pulse: pulse)
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -17,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        pulse.recordDailyActiveIfNeeded()
         deleteExpiredCopies()
         Timer.scheduledTimer(timeInterval: 60 * 60, target: self, selector: #selector(deleteExpiredCopies),
                              userInfo: nil, repeats: true)
@@ -69,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func openVideos() { windows.open([]).model.isChoosingFiles = true }
     @objc func openSettings() { windows.openSettings() }
     @objc func openWelcome() { windows.openWelcome() }
+    @objc func openFeedback() { windows.openFeedback() }
     @objc func openAbout() { showAboutPanel() }
     @objc func openWebsite() { NSWorkspace.shared.open(URL(string: "https://github.com/yosofbadr/tinyclip")!) }
 

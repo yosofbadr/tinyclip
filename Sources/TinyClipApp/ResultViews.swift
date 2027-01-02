@@ -50,3 +50,15 @@ struct Problems: View {
             .help(problems.map(\.text).joined(separator: "\n"))
     }
 }
+
+struct FailureReportButton: View {
+    let model: JobModel
+    var fallbackMessage: String? = nil
+
+    var body: some View {
+        AppPulseErrorReportButton(
+            pulse: model.pulse,
+            errorContext: model.errorReportContext(fallback: fallbackMessage)
+        )
+    }
+}

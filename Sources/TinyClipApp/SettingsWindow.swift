@@ -2,9 +2,12 @@ import SwiftUI
 
 struct SettingsView: View {
     let store: TemporaryStore
+    var pulse: AppPulse = .shared
     var showWelcome: () -> Void = {}
+    var showFeedback: (() -> Void)? = nil
     @AppStorage(PreferenceKey.keepsFiles) private var keepsFiles = false
     @AppStorage(PreferenceKey.lifetime) private var lifetime = Lifetime.day
+    @State private var isShowingFeedback = false
 
     var body: some View {
         Form {
@@ -22,6 +25,12 @@ struct SettingsView: View {
                 }
             }
             Section {
+                AppPulseTelemetryToggle(pulse: pulse)
+                LabeledContent("Feedback") {
+                    Button("Send Feedback…", action: openFeedback)
+                }
+            }
+            Section {
                 LabeledContent("Ways to use TinyClip") {
                     Button("Show Welcome", action: showWelcome)
                 }
@@ -30,6 +39,19 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
+        .sheet(isPresented: $isShowingFeedback) {
+            AppPulseFeedbackSheet(pulse: pulse) {
+                isShowingFeedback = false
+            }
+        }
+    }
+
+    private func openFeedback() {
+        if let showFeedback {
+            showFeedback()
+        } else {
+            isShowingFeedback = true
+        }
     }
 
     private func showFolder() {

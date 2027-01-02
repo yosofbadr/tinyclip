@@ -43,6 +43,7 @@ The Raycast extension isn't in the Store yet. Run `just setup`, then `npm run de
 - TinyClip warns you first if the result will look bad.
 - The app deletes its copies after a day, or an hour or a week if you change it in Settings. To keep one, click **Keep File** or save it next to the original. The command never deletes anything.
 - It can't open MKV, WebM or AVI files.
+- Optional anonymous usage and error stats are off by default and can be toggled in Settings. Use **Help → Send Feedback…** to report a bug or share feedback.
 
 ## Develop
 
